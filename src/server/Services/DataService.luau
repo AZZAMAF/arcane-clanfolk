@@ -14,7 +14,8 @@ local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfi
 type ColonySaveData = Types.ColonySaveData
 type Wrapped = { Data: ColonySaveData?, LockJobId: string?, LockTime: number? }
 
-local STORE_NAME = "ArcaneClanfolk_Colonies_v1"
+-- v2: 100x100 home island with a starting camp (v1 saves were 64x64 and are not migrated)
+local STORE_NAME = "ArcaneClanfolk_Colonies_v2"
 local LOCK_TIMEOUT = 300 -- seconds before a lock from a crashed server is considered stale
 local LOAD_ATTEMPTS = 6
 
@@ -99,6 +100,8 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 		colonist.Traits = colonist.Traits or {}
 		colonist.Age = colonist.Age or 20
 		colonist.MageClass = colonist.MageClass or "None"
+		colonist.Outfit = colonist.Outfit or "Lumberjack"
+		colonist.Origin = colonist.Origin or "Founder"
 		colonist.Relationships = colonist.Relationships or {}
 		colonist.Equipment = colonist.Equipment or {}
 	end

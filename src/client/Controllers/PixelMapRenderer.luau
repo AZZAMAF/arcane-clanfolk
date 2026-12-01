@@ -1,7 +1,8 @@
 --!strict
--- Draws the island: a 64x64 tile map painted into one 1024x1024 EditableImage (16px
--- pixel-art tiles), plus animated colonist sprites on top. Every ImageLabel uses
--- ResampleMode = Pixelated so zooming stays crisp.
+-- Draws the island: a 100x100 tile map of 16px pixel-art tiles, painted into a 2x2 grid
+-- of 800x800 EditableImages (one image may be at most 1024x1024), plus the villagers on
+-- top using the user's own character art. Every ImageLabel uses ResampleMode =
+-- Pixelated so zooming stays crisp.
 --
 -- If EditableImage isn't available (e.g. the experience hasn't enabled it), it falls
 -- back to one coloured Frame per tile so the game still runs.
@@ -21,11 +22,13 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local State = require(script.Parent.ClientColonyState)
 local PixelArt = require(script.Parent.PixelArt)
 local UITheme = require(script.Parent.UITheme)
+local UserArt = require(script.Parent.UserArt)
 
 local N = GameConfig.GridSize
 local T = GameConfig.TilePixels
-local IMG = N * T
-local ZOOMS = { 16, 32, 48, 64 } -- on-screen pixels per tile (1x .. 4x pixel scale)
+local CHUNK = 50 -- tiles per map image side
+local CHUNKS = math.ceil(N / CHUNK)
+local ZOOMS = { 16, 32, 48, 64, 80, 96 } -- on-screen pixels per tile (1x .. 6x pixel scale)
 local TICK = 1 / GameConfig.TickRate
 
 local PixelMapRenderer = {}
@@ -37,9 +40,9 @@ local viewport: Frame
 local world: Frame
 local overlay: Frame
 local colonistLayer: Frame
-local editable: any = nil -- EditableImage
+local chunkImages: { any }? = nil -- EditableImages, index cy * CHUNKS + cx + 1
 local fallbackTiles: { Frame }? = nil
-local zoomIndex = 3
+local zoomIndex = 4 -- 64px per tile: villagers are drawn big, like the art they come from
 local camX, camY = N / 2, N / 2 -- tile coordinate at the centre of the screen
 local followFn: (() -> (number, number))? = nil
 local dirtyTiles: { [number]: boolean } = {}
@@ -73,32 +76,49 @@ local function imageLabelFor(img: any, parent: Instance): ImageLabel
 	return label
 end
 
+local function chunkOf(x: number, y: number): (any, number, number)
+	local cx, cy = x // CHUNK, y // CHUNK
+	local images = chunkImages :: { any }
+	return images[cy * CHUNKS + cx + 1], (x - cx * CHUNK) * T, (y - cy * CHUNK) * T
+end
+
 local function writeTile(index: number)
 	local x, y = GridMath.fromIndex(index)
 	local pixels = PixelArt.composeTile(State, x, y)
-	if editable then
-		editable:WritePixelsBuffer(Vector2.new(x * T, y * T), Vector2.new(T, T), pixels)
+	if chunkImages then
+		local img, px, py = chunkOf(x, y)
+		img:WritePixelsBuffer(Vector2.new(px, py), Vector2.new(T, T), pixels)
 	elseif fallbackTiles then
 		fallbackTiles[index].BackgroundColor3 = PixelArt.averageColor(pixels)
 	end
 end
 
 local function paintAll(status: TextLabel)
-	if editable then
-		local full = buffer.create(IMG * IMG * 4)
-		for y = 0, N - 1 do
-			for x = 0, N - 1 do
-				local pixels = PixelArt.composeTile(State, x, y)
-				for row = 0, T - 1 do
-					buffer.copy(full, ((y * T + row) * IMG + x * T) * 4, pixels, row * T * 4, T * 4)
+	local images = chunkImages
+	if images then
+		local done = 0
+		for cy = 0, CHUNKS - 1 do
+			for cx = 0, CHUNKS - 1 do
+				local w = math.min(CHUNK, N - cx * CHUNK)
+				local h = math.min(CHUNK, N - cy * CHUNK)
+				local rowBytes = w * T * 4
+				local full = buffer.create(rowBytes * h * T)
+				for ty = 0, h - 1 do
+					for tx = 0, w - 1 do
+						local pixels = PixelArt.composeTile(State, cx * CHUNK + tx, cy * CHUNK + ty)
+						for row = 0, T - 1 do
+							buffer.copy(full, (ty * T + row) * rowBytes + tx * T * 4, pixels, row * T * 4, T * 4)
+						end
+					end
+					done += 1
+					if done % 4 == 0 then
+						status.Text = string.format("Painting the island... %d%%", math.floor(done / (CHUNKS * N) * 100))
+						task.wait()
+					end
 				end
-			end
-			if y % 4 == 3 then
-				status.Text = string.format("Painting the island... %d%%", math.floor((y + 1) / N * 100))
-				task.wait()
+				images[cy * CHUNKS + cx + 1]:WritePixelsBuffer(Vector2.zero, Vector2.new(w * T, h * T), full)
 			end
 		end
-		editable:WritePixelsBuffer(Vector2.zero, Vector2.new(IMG, IMG), full)
 	else
 		for i = 1, N * N do
 			writeTile(i)
@@ -210,8 +230,9 @@ type ColonistSprite = {
 	Ring: Frame,
 	Work: Frame,
 	WorkFill: Frame,
-	Strip: any,
-	StripMirrored: any,
+	ArtName: string, -- which of the user's character drawings this villager uses
+	Pose: string, -- art name currently shown (a farmer swaps to work poses)
+	ShowMirrored: boolean,
 	Mirrored: boolean,
 	FromX: number,
 	FromY: number,
@@ -249,24 +270,26 @@ local function makeColonistSprite(id: string): ColonistSprite
 
 	local image: ImageLabel? = nil
 	local body: Frame? = nil
-	local strip, stripMirrored = nil, nil
-	local stripSprite = PixelArt.colonistStrip(palette, false)
-	local stripSize = Vector2.new(stripSprite.W, stripSprite.H)
-	strip = tryCreateEditable(stripSize)
-	if strip then
-		strip:WritePixelsBuffer(Vector2.zero, stripSize, stripSprite.Buf)
-		stripMirrored = tryCreateEditable(stripSize)
-		if stripMirrored then
-			stripMirrored:WritePixelsBuffer(Vector2.zero, stripSize, PixelArt.colonistStrip(palette, true).Buf)
-		end
-		local label = imageLabelFor(strip, root)
+	local artName = UserArt.characterNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil)
+	local art = UserArt.character(artName)
+	if art then
+		local label = Instance.new("ImageLabel")
 		label.Name = "Sprite"
-		label.Size = UDim2.fromScale(1, 1)
-		label.ImageRectSize = Vector2.new(T, T)
-		label.ImageRectOffset = Vector2.zero
+		label.BackgroundTransparency = 1
+		label.BorderSizePixel = 0
+		-- the drawings are ~27px tall on a 16px tile: anchor the feet near the tile bottom
+		label.AnchorPoint = Vector2.new(0.5, 1)
+		label.Position = UDim2.fromScale(0.5, 0.95)
+		label.Size = UDim2.fromScale(art.W / T, art.H / T)
 		label.ZIndex = 2
-		image = label
-	else
+		label.Parent = root
+		if UserArt.apply(label, art) then
+			image = label
+		else
+			label:Destroy()
+		end
+	end
+	if not image then
 		local f = Instance.new("Frame")
 		f.Name = "Body"
 		f.AnchorPoint = Vector2.new(0.5, 1)
@@ -283,7 +306,7 @@ local function makeColonistSprite(id: string): ColonistSprite
 	local name = Instance.new("TextLabel")
 	name.Name = "NameTag"
 	name.AnchorPoint = Vector2.new(0.5, 1)
-	name.Position = UDim2.fromScale(0.5, -0.05)
+	name.Position = UDim2.fromScale(0.5, -0.75)
 	name.Size = UDim2.fromOffset(120, 14)
 	name.BackgroundTransparency = 1
 	name.FontFace = UITheme.BodyFont
@@ -350,8 +373,9 @@ local function makeColonistSprite(id: string): ColonistSprite
 		Ring = ring,
 		Work = work,
 		WorkFill = workFill,
-		Strip = strip,
-		StripMirrored = stripMirrored,
+		ArtName = artName,
+		Pose = artName,
+		ShowMirrored = false,
 		Mirrored = false,
 		FromX = x,
 		FromY = y,
@@ -440,21 +464,43 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 
 	local image = s.Image
 	if image then
-		local dirIndex = if s.Dir == "Down" then 0 elseif s.Dir == "Up" then 1 else 2
-		local step = if moving then 1 + (math.floor(s.AnimTime * 7) % 2) else 0
-		if view.State == "Working" then
-			step = math.floor(os.clock() * 5) % 2 -- little working bob
+		-- the art changes with the villager's role: a new mage class swaps the drawing
+		local artName = UserArt.characterNameFor(view.MageClass, view.Outfit)
+		if artName ~= s.ArtName then
+			s.ArtName = artName
+			s.Pose = ""
 		end
-		image.ImageRectOffset = Vector2.new((dirIndex * 3 + step) * T, 0)
+		-- farmers show their work poses while working; everyone else bobs
+		local pose = s.ArtName
+		local working = view.State == "Working"
+		local farmPose = false
+		if working and s.ArtName == "farmer" then
+			local activity = string.lower(view.Activity)
+			if string.find(activity, "forag") or string.find(activity, "cutting") then
+				pose, farmPose = "farmer_harvest", true
+			elseif string.find(activity, "farm") or string.find(activity, "till") or string.find(activity, "sow") then
+				local poses = { "farmer_hoe", "farmer_sow", "farmer_water", "farmer_harvest" }
+				pose, farmPose = poses[1 + math.floor(os.clock() * 1.5) % #poses], true
+			end
+		end
+		-- the drawings face the camera: walking left shows them mirrored
+		local mirrored = s.Dir == "Side" and s.Mirrored
+		if pose ~= s.Pose or mirrored ~= s.ShowMirrored then
+			local art = UserArt.character(pose, mirrored)
+			if art and UserArt.apply(image, art) then
+				image.Size = UDim2.fromScale(art.W / T, art.H / T)
+			end
+			s.Pose = pose
+			s.ShowMirrored = mirrored
+		end
+		local bob = 0
+		if moving then
+			bob = if math.floor(s.AnimTime * 8) % 2 == 0 then 0 else -1
+		elseif working and not farmPose then
+			bob = if math.floor(os.clock() * 5) % 2 == 0 then 0 else -1
+		end
+		image.Position = UDim2.fromScale(0.5, 0.95 + bob / T)
 		image.Rotation = if view.State == "Sleeping" then 90 else 0
-		local want = if s.Dir == "Side" and s.Mirrored then s.StripMirrored else s.Strip
-		local wantMirror = s.Dir == "Side" and s.Mirrored
-		if want and wantMirror ~= (image:GetAttribute("Mirrored") == true) then
-			image:SetAttribute("Mirrored", wantMirror)
-			pcall(function()
-				(image :: any).ImageContent = (Content :: any).fromObject(want)
-			end)
-		end
 	end
 end
 
@@ -536,7 +582,7 @@ function PixelMapRenderer.init(parent: Instance)
 	viewport = Instance.new("Frame")
 	viewport.Name = "Viewport"
 	viewport.Size = UDim2.fromScale(1, 1)
-	viewport.BackgroundColor3 = Color3.fromRGB(52, 118, 190) -- open sea around the island
+	viewport.BackgroundColor3 = Color3.fromRGB(44, 92, 176) -- open sea around the island
 	viewport.BorderSizePixel = 0
 	viewport.ClipsDescendants = true
 	viewport.Parent = gui
@@ -554,12 +600,35 @@ function PixelMapRenderer.init(parent: Instance)
 	status.TextColor3 = Color3.new(1, 1, 1)
 	status.ZIndex = 50
 
-	editable = tryCreateEditable(Vector2.new(IMG, IMG))
-	if editable then
-		local map = imageLabelFor(editable, world)
-		map.Name = "Map"
-		map.Size = UDim2.fromScale(1, 1)
-		map.ZIndex = 1
+	local images: { any } = {}
+	for cy = 0, CHUNKS - 1 do
+		for cx = 0, CHUNKS - 1 do
+			local w = math.min(CHUNK, N - cx * CHUNK)
+			local h = math.min(CHUNK, N - cy * CHUNK)
+			local img = tryCreateEditable(Vector2.new(w * T, h * T))
+			if not img then
+				images = {}
+				break
+			end
+			images[cy * CHUNKS + cx + 1] = img
+		end
+		if #images == 0 then
+			break
+		end
+	end
+	if #images == CHUNKS * CHUNKS then
+		chunkImages = images
+		for cy = 0, CHUNKS - 1 do
+			for cx = 0, CHUNKS - 1 do
+				local w = math.min(CHUNK, N - cx * CHUNK)
+				local h = math.min(CHUNK, N - cy * CHUNK)
+				local map = imageLabelFor(images[cy * CHUNKS + cx + 1], world)
+				map.Name = string.format("Map_%d_%d", cx, cy)
+				map.Position = UDim2.fromScale(cx * CHUNK / N, cy * CHUNK / N)
+				map.Size = UDim2.fromScale(w / N, h / N)
+				map.ZIndex = 1
+			end
+		end
 	else
 		local tiles = table.create(N * N) :: { Frame }
 		for i = 1, N * N do

@@ -230,10 +230,16 @@ end
 local function trySleep(colony: Colony, c: ColonistRuntime): boolean
 	local candidates = {}
 	for id, b in colony.Buildings do
-		if b.Type == "Bed" and not ColonyService.isBlueprint(b) then
-			local key = "Bed:" .. id
-			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
-				table.insert(candidates, { Index = GridMath.toIndex(b.GridX, b.GridY), Key = key })
+		local def = BuildingsConfig[b.Type]
+		local sleeps = if def then def.Sleeps or 0 else 0
+		if sleeps > 0 and not ColonyService.isBlueprint(b) then
+			-- one reservation per sleeping spot (a tent holds several colonists)
+			for slot = 1, sleeps do
+				local key = "Bed:" .. id .. ":" .. slot
+				if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+					table.insert(candidates, { Index = GridMath.toIndex(b.GridX, b.GridY), Key = key })
+					break
+				end
 			end
 		end
 	end

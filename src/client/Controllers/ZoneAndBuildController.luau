@@ -17,11 +17,15 @@ local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 local State = require(script.Parent.ClientColonyState)
 local PixelMapRenderer = require(script.Parent.PixelMapRenderer)
 local UITheme = require(script.Parent.UITheme)
+local UserArt = require(script.Parent.UserArt)
+local PixelArt = require(script.Parent.PixelArt)
 
 local N = GameConfig.GridSize
 local EMPTY = GameConfig.Empty
 
 type Tool = { Kind: string, Zone: string?, Building: string? } -- Kind: Select | Zone | Cancel | Build
+-- Toolbar button: Icon = the user's item icon, Sprite = a map sprite, Glyph = text fallback
+type ToolDef = { Key: string, Hotkey: string, Icon: string?, Sprite: string?, Glyph: string?, Tip: string }
 
 local ZoneAndBuildController = {}
 
@@ -156,8 +160,10 @@ local function rebuildBuildMenu()
 		end
 	end
 	local ids = {}
-	for id in BuildingsConfig do
-		table.insert(ids, id)
+	for id, def in BuildingsConfig do
+		if not def.StarterOnly then
+			table.insert(ids, id)
+		end
 	end
 	table.sort(ids, function(a, b)
 		return BuildingsConfig[a].Order < BuildingsConfig[b].Order
@@ -193,17 +199,20 @@ function ZoneAndBuildController.init(parent: Instance)
 	local gui = UITheme.screenGui("Tools", 5)
 	gui.Parent = parent
 
-	-- toolbar along the bottom
-	local bar, inner = UITheme.panel("Toolbar", gui)
-	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -10)
-	bar.Size = UDim2.fromOffset(780, 58)
+	-- tool column on the left edge (layout from the user's UI mockup)
+	local bar = Instance.new("Frame")
+	bar.Name = "ToolColumn"
+	bar.BackgroundTransparency = 1
+	bar.AnchorPoint = Vector2.new(0, 0.5)
+	bar.Position = UDim2.new(0, 10, 0.5, 0)
+	bar.Size = UDim2.fromOffset(72, 7 * 76)
+	bar.Parent = gui
 	local scale = Instance.new("UIScale")
 	scale.Parent = bar
 	local function fit()
 		local cam = workspace.CurrentCamera
-		local width = if cam then cam.ViewportSize.X else 1000
-		scale.Scale = math.min(1, (width - 20) / 780)
+		local height = if cam then cam.ViewportSize.Y else 700
+		scale.Scale = math.min(1, (height - 150) / (7 * 76))
 	end
 	fit()
 	if workspace.CurrentCamera then
@@ -211,27 +220,51 @@ function ZoneAndBuildController.init(parent: Instance)
 	end
 
 	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.FillDirection = Enum.FillDirection.Vertical
 	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = inner
+	layout.Parent = bar
 
-	local tools = {
-		{ Key = "Select", Label = "1 Select" },
-		{ Key = "Chop", Label = "2 Chop" },
-		{ Key = "Mine", Label = "3 Mine" },
-		{ Key = "Forage", Label = "4 Forage" },
-		{ Key = "Stockpile", Label = "5 Store" },
-		{ Key = "Cancel", Label = "6 Cancel" },
-		{ Key = "Build", Label = "B Build" },
+	-- Icon: an item icon name from the user's art, or a map sprite, or a text glyph.
+	local tools: { ToolDef } = {
+		{ Key = "Select", Hotkey = "1", Glyph = "?", Tip = "Select" },
+		{ Key = "Chop", Hotkey = "2", Icon = "axe", Tip = "Chop" },
+		{ Key = "Mine", Hotkey = "3", Icon = "pickaxe", Tip = "Mine" },
+		{ Key = "Forage", Hotkey = "4", Icon = "berries", Tip = "Forage" },
+		{ Key = "Stockpile", Hotkey = "5", Sprite = "Chest", Tip = "Stockpile" },
+		{ Key = "Cancel", Hotkey = "6", Glyph = "X", Tip = "Cancel" },
+		{ Key = "Build", Hotkey = "B", Sprite = "Tent", Tip = "Build" },
 	}
 	for i, t in tools do
-		local b = UITheme.button(t.Label, inner)
+		local b = UITheme.button("", bar)
+		b.Name = t.Key
 		b.LayoutOrder = i
-		b.Size = UDim2.fromOffset(98, 38)
+		b.Size = UDim2.fromOffset(68, 68)
 		toolButtons[t.Key] = b
+		local icon = Instance.new("ImageLabel")
+		icon.BackgroundTransparency = 1
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Position = UDim2.fromScale(0.5, 0.5)
+		icon.Size = UDim2.fromScale(0.72, 0.72)
+		icon.ScaleType = Enum.ScaleType.Fit
+		icon.Parent = b
+		local sprite = if t.Icon then UserArt.icon(t.Icon) elseif t.Sprite then PixelArt.buildingSprite(t.Sprite) else nil
+		if not (sprite and UserArt.apply(icon, sprite :: any)) then
+			icon:Destroy()
+			b.Text = t.Glyph or t.Tip
+			b.FontFace = UITheme.Font
+			b.TextSize = if t.Glyph == "X" then 26 else 14
+		end
+		if t.Glyph == "X" then
+			b.TextColor3 = UITheme.Bad
+		end
+		local key = UITheme.label(t.Hotkey, 12, b, UITheme.Font)
+		key.Position = UDim2.fromOffset(4, 2)
+		key.Size = UDim2.fromOffset(16, 14)
+		key.TextColor3 = UITheme.Parchment
+		key.TextStrokeTransparency = 0.4
+		b:SetAttribute("Tip", t.Tip)
 		b.MouseButton1Click:Connect(function()
 			if t.Key == "Build" then
 				if current.Kind == "Build" and current.Building == nil then
@@ -247,8 +280,8 @@ function ZoneAndBuildController.init(parent: Instance)
 
 	-- build menu above the toolbar
 	local menu, menuInner = UITheme.panel("BuildMenu", gui)
-	menu.AnchorPoint = Vector2.new(0.5, 1)
-	menu.Position = UDim2.new(0.5, 0, 1, -76)
+	menu.AnchorPoint = Vector2.new(0, 0.5)
+	menu.Position = UDim2.new(0, 92, 0.5, 0)
 	menu.Size = UDim2.fromOffset(320, 420)
 	menu.Visible = false
 	buildMenu = menu

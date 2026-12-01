@@ -1,7 +1,13 @@
 --!strict
--- Clan panel: the Job Priority Matrix (click a cell to cycle 1..5 / off, right-click
--- to cycle back), each colonist's needs and current activity, and a Play button that
--- hands that colonist to the player.
+-- Clan panel and villager card, laid out after the user's UI mockup (PRD 3.13).
+--
+-- Clan panel (centre, "CLAN" tab): one row per villager with portrait, name and current
+-- task, plus the Job Priority Matrix (click a cell to cycle 1..5 / off, right-click to
+-- go back). Founders wear a crown pin; refugees on probation get a grey row, a
+-- PROBATION tag, a loyalty heart and a locked Guard cell.
+--
+-- Villager card (right): portrait, need bars, the five skills, traits, equipment slots,
+-- and the PLAY / RELEASE buttons for Play mode.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -9,10 +15,14 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
-local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
+local Types = require(Shared:WaitForChild("Types"))
+local ConfigFolder = Shared:WaitForChild("Config")
+local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
+local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
+local UserArt = require(script.Parent.UserArt)
 local PixelArt = require(script.Parent.PixelArt)
 
 local ColonistUIController = {}
@@ -21,46 +31,92 @@ local player = Players.LocalPlayer
 
 local panel: Frame
 local list: ScrollingFrame
+local card: Frame
 local possessHandler: ((string?) -> ())? = nil
 
-local NAME_W, CELL_W, BAR_W, PLAY_W = 168, 46, 66, 64
-local PANEL_W = NAME_W + CELL_W * #GameConfig.JobTypes + BAR_W * 2 + PLAY_W + 44
+local ROW_H, NAME_W, CELL_W = 58, 250, 58
+local PANEL_W = NAME_W + CELL_W * #GameConfig.JobTypes + 40
+local CARD_W = 330
 
-local PRIORITY_COLORS = {
-	[1] = Color3.fromRGB(226, 92, 64),
-	[2] = Color3.fromRGB(232, 146, 64),
-	[3] = Color3.fromRGB(214, 190, 84),
-	[4] = Color3.fromRGB(150, 178, 104),
-	[5] = Color3.fromRGB(128, 150, 160),
+-- Column header icons (the user's item icons)
+local JOB_ICONS: { [string]: string } = {
+	Gather = "berries",
+	Craft = "hoe",
+	Farm = "sickle",
+	Build = "wood",
+	Haul = "backpack",
+	Guard = "wooden_sword",
 }
+
+local SLOTS = { "Head", "Body", "Tool", "Weapon", "Accessory" }
+
+local CELL_BG = Color3.fromRGB(236, 222, 186)
+local CELL_DIM = Color3.fromRGB(214, 198, 160)
+local REFUGEE_BG = Color3.fromRGB(150, 146, 138)
 
 type Row = {
 	Frame: Frame,
 	Name: TextLabel,
 	Activity: TextLabel,
 	Cells: { [string]: TextButton },
-	SetHunger: (number) -> (),
-	SetSleep: (number) -> (),
-	Play: TextButton,
+	Crown: TextLabel,
+	Probation: Frame,
 }
 
 local rows: { [string]: Row } = {}
+
+-- card widgets
+local cardPortrait: ImageLabel
+local cardName: TextLabel
+local cardBars: { [string]: (number) -> () } = {}
+local cardSkills: { [string]: TextLabel } = {}
+local cardTraits: Frame
+local cardSlots: { [string]: Frame } = {}
+local playButton: TextButton
+local releaseButton: TextButton
 
 function ColonistUIController.onPossessRequest(handler: (string?) -> ())
 	possessHandler = handler
 end
 
-local function styleCell(cell: TextButton, value: number, active: boolean)
-	if value <= 0 then
-		cell.Text = "-"
-		cell.BackgroundColor3 = UITheme.ParchmentDark
-		cell.TextColor3 = UITheme.InkSoft
+local function isProbation(view: Types.ColonistView): boolean
+	return view.Origin == "Refugee"
+end
+
+-- Shows a villager's character art in an ImageLabel; headOnly crops to the face.
+local function showPortrait(label: ImageLabel, view: Types.ColonistView, headOnly: boolean)
+	local art = UserArt.character(UserArt.characterNameFor(view.MageClass, view.Outfit))
+	if art and UserArt.apply(label, art) then
+		if headOnly then
+			label.ImageRectOffset = Vector2.zero
+			label.ImageRectSize = Vector2.new(art.W, math.min(art.H, 15))
+		else
+			label.ImageRectOffset = Vector2.zero
+			label.ImageRectSize = Vector2.zero
+		end
+		label.BackgroundTransparency = 1
 	else
-		cell.Text = tostring(value)
-		cell.BackgroundColor3 = PRIORITY_COLORS[value] or UITheme.WoodLight
-		cell.TextColor3 = UITheme.Ink
+		local palette = PixelArt.paletteFor(view.Id)
+		label.BackgroundTransparency = 0
+		label.BackgroundColor3 = Color3.fromRGB(palette.Tunic[1], palette.Tunic[2], palette.Tunic[3])
 	end
-	cell.BackgroundTransparency = if active then 0 else 0.45
+end
+
+local function styleCell(cell: TextButton, value: number, active: boolean, selected: boolean, locked: boolean)
+	if locked then
+		cell.Text = "LOCK"
+		cell.TextSize = 9
+		cell.BackgroundColor3 = UITheme.WoodDark
+		cell.TextColor3 = UITheme.Accent
+		cell.AutoButtonColor = false
+		return
+	end
+	cell.TextSize = 18
+	cell.AutoButtonColor = true
+	cell.Text = if value <= 0 then "-" else tostring(value)
+	cell.BackgroundColor3 = if active then CELL_BG else CELL_DIM
+	cell.TextColor3 = if selected then UITheme.Ink else UITheme.InkSoft
+	cell.TextTransparency = if selected then 0 else 0.25
 end
 
 local function cycle(value: number, dir: number): number
@@ -71,69 +127,116 @@ local function cycle(value: number, dir: number): number
 	return order[i]
 end
 
+local function iconInto(parent: Instance, iconName: string, size: UDim2, position: UDim2, fallback: Color3?): GuiObject
+	local icon = UserArt.iconLabel(iconName, size, fallback)
+	icon.Position = position
+	icon.Parent = parent
+	return icon
+end
+
 local function makeRow(id: string, order: number): Row
 	local view = State.Colonists[id]
 	local frame = Instance.new("Frame")
 	frame.Name = id
 	frame.LayoutOrder = order
-	frame.Size = UDim2.new(1, -8, 0, 44)
-	frame.BackgroundColor3 = UITheme.ParchmentDark
-	frame.BackgroundTransparency = 0.6
-	frame.BorderSizePixel = 0
+	frame.Size = UDim2.new(1, -8, 0, ROW_H)
+	frame.BackgroundTransparency = 1
 	frame.Parent = list
-	UITheme.corner(frame, 4)
 
-	-- little colour swatch matching the villager's tunic
-	local palette = PixelArt.paletteFor(id)
-	local swatch = Instance.new("Frame")
-	swatch.Size = UDim2.fromOffset(8, 32)
-	swatch.Position = UDim2.fromOffset(4, 6)
-	swatch.BackgroundColor3 = Color3.fromRGB(palette.Tunic[1], palette.Tunic[2], palette.Tunic[3])
-	swatch.BorderSizePixel = 0
-	swatch.Parent = frame
-	UITheme.corner(swatch, 3)
-
-	local nameButton = Instance.new("TextButton")
-	nameButton.BackgroundTransparency = 1
-	nameButton.Position = UDim2.fromOffset(16, 2)
-	nameButton.Size = UDim2.fromOffset(NAME_W - 16, 22)
-	nameButton.FontFace = UITheme.BodyFont
-	nameButton.TextSize = 18
-	nameButton.TextColor3 = UITheme.Ink
-	nameButton.TextXAlignment = Enum.TextXAlignment.Left
-	nameButton.Text = view.Name
-	nameButton.Parent = frame
-	nameButton.MouseButton1Click:Connect(function()
+	-- name plate
+	local plate = Instance.new("TextButton")
+	plate.Name = "Plate"
+	plate.AutoButtonColor = true
+	plate.Text = ""
+	plate.BackgroundColor3 = UITheme.ParchmentDark
+	plate.BorderSizePixel = 0
+	plate.Size = UDim2.new(0, NAME_W - 8, 1, -4)
+	plate.Parent = frame
+	UITheme.corner(plate, 5)
+	UITheme.stroke(plate, UITheme.WoodDark, 2)
+	plate.MouseButton1Click:Connect(function()
 		State.select(id)
 	end)
 
-	local activity = UITheme.label("", 12, frame)
-	activity.Position = UDim2.fromOffset(16, 24)
-	activity.Size = UDim2.fromOffset(NAME_W - 16, 16)
+	local portrait = Instance.new("ImageLabel")
+	portrait.Name = "Portrait"
+	portrait.BackgroundColor3 = UITheme.Parchment
+	portrait.BorderSizePixel = 0
+	portrait.Position = UDim2.fromOffset(6, 5)
+	portrait.Size = UDim2.fromOffset(44, 44)
+	portrait.ScaleType = Enum.ScaleType.Fit
+	portrait.Parent = plate
+	UITheme.corner(portrait, 22)
+	showPortrait(portrait, view, true)
+
+	local name = UITheme.label(view.Name, 20, plate)
+	name.Position = UDim2.fromOffset(58, 4)
+	name.Size = UDim2.new(1, -96, 0, 22)
+
+	local activity = UITheme.label(view.Activity, 14, plate)
+	activity.Position = UDim2.fromOffset(58, 28)
+	activity.Size = UDim2.new(1, -64, 0, 18)
 	activity.TextColor3 = UITheme.InkSoft
 	activity.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- founder crown pin (top right of the plate)
+	local crown = UITheme.label("W", 14, plate, UITheme.Font)
+	crown.Name = "Crown"
+	crown.AnchorPoint = Vector2.new(1, 0)
+	crown.Position = UDim2.new(1, -6, 0, 4)
+	crown.Size = UDim2.fromOffset(20, 16)
+	crown.TextXAlignment = Enum.TextXAlignment.Right
+	crown.TextColor3 = UITheme.Accent
+	crown.TextStrokeColor3 = UITheme.WoodDark
+	crown.TextStrokeTransparency = 0.2
+
+	-- refugee on probation: tag + loyalty heart
+	local probation = Instance.new("Frame")
+	probation.Name = "Probation"
+	probation.BackgroundTransparency = 1
+	probation.Size = UDim2.fromScale(1, 1)
+	probation.Visible = false
+	probation.Parent = plate
+	local tag = UITheme.label("PROBATION", 9, probation, UITheme.Font)
+	tag.AnchorPoint = Vector2.new(1, 0)
+	tag.Position = UDim2.new(1, -6, 0, 5)
+	tag.Size = UDim2.fromOffset(92, 14)
+	tag.TextXAlignment = Enum.TextXAlignment.Center
+	tag.BackgroundTransparency = 0
+	tag.BackgroundColor3 = UITheme.WoodDark
+	tag.TextColor3 = UITheme.Parchment
+	UITheme.corner(tag, 3)
+	local heart = UITheme.label("<3", 12, probation, UITheme.Font)
+	heart.AnchorPoint = Vector2.new(1, 1)
+	heart.Position = UDim2.new(1, -6, 1, -4)
+	heart.Size = UDim2.fromOffset(30, 14)
+	heart.TextXAlignment = Enum.TextXAlignment.Right
+	heart.TextColor3 = UITheme.Bad
 
 	local cells: { [string]: TextButton } = {}
 	for i, job in GameConfig.JobTypes do
 		local cell = Instance.new("TextButton")
 		cell.Name = job
 		cell.AutoButtonColor = true
-		cell.Position = UDim2.fromOffset(NAME_W + (i - 1) * CELL_W + 4, 6)
-		cell.Size = UDim2.fromOffset(CELL_W - 8, 32)
+		cell.Position = UDim2.fromOffset(NAME_W + (i - 1) * CELL_W + 3, 4)
+		cell.Size = UDim2.fromOffset(CELL_W - 6, ROW_H - 8)
 		cell.FontFace = UITheme.Font
-		cell.TextSize = 14
+		cell.TextSize = 18
 		cell.BorderSizePixel = 0
 		cell.Parent = frame
 		UITheme.corner(cell, 4)
-		UITheme.stroke(cell, UITheme.WoodDark, 1)
+		UITheme.stroke(cell, UITheme.WoodDark, 2)
 		local function change(dir: number)
 			local v = State.Colonists[id]
 			if not v then
 				return
 			end
+			if job == "Guard" and isProbation(v) then
+				return -- refugees on probation can't stand guard
+			end
 			local value = cycle(v.Priorities[job] or GameConfig.DefaultPriority, dir)
 			State.setPriorityLocal(id, job, value)
-			styleCell(cell, value, GameConfig.ActiveJobs[job] == true)
+			styleCell(cell, value, GameConfig.ActiveJobs[job] == true, State.SelectedColonist == id, false)
 			Net.event("SetPriority"):FireServer(id, job, value)
 		end
 		cell.MouseButton1Click:Connect(function()
@@ -145,39 +248,70 @@ local function makeRow(id: string, order: number): Row
 		cells[job] = cell
 	end
 
-	local barX = NAME_W + #GameConfig.JobTypes * CELL_W + 8
-	local hungerBar, setHunger = UITheme.bar(frame, Color3.fromRGB(230, 150, 70))
-	hungerBar.Position = UDim2.fromOffset(barX, 17)
-	local sleepBar, setSleep = UITheme.bar(frame, Color3.fromRGB(110, 150, 220))
-	sleepBar.Position = UDim2.fromOffset(barX + BAR_W, 17)
-
-	local play = UITheme.button("Play", frame)
-	play.Position = UDim2.fromOffset(barX + BAR_W * 2 + 2, 7)
-	play.Size = UDim2.fromOffset(PLAY_W - 6, 30)
-	play.TextSize = 14
-	play.MouseButton1Click:Connect(function()
-		local v = State.Colonists[id]
-		if possessHandler then
-			if v and v.PossessedBy == player.UserId then
-				possessHandler(nil)
-			else
-				possessHandler(id)
-			end
-		end
-	end)
-
 	return {
 		Frame = frame,
-		Name = nameButton :: any,
+		Name = name,
 		Activity = activity,
 		Cells = cells,
-		SetHunger = setHunger,
-		SetSleep = setSleep,
-		Play = play,
+		Crown = crown,
+		Probation = probation,
 	}
 end
 
+local function refreshCard()
+	local id = State.SelectedColonist
+	local view = if id then State.Colonists[id] else nil
+	card.Visible = view ~= nil
+	if not view then
+		return
+	end
+	cardName.Text = view.Name
+	showPortrait(cardPortrait, view, false)
+	cardBars.Hunger(view.Needs.Hunger)
+	cardBars.Warmth(view.Needs.Warmth)
+	cardBars.Sleep(view.Needs.Sleep)
+	cardBars.Mana(view.Needs.Mana)
+	for skill, label in cardSkills do
+		label.Text = tostring(math.floor(view.Skills[skill] or 0))
+	end
+	for _, child in cardTraits:GetChildren() do
+		if child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	for i, trait in view.Traits do
+		local t = UITheme.label(trait, 14, cardTraits)
+		t.LayoutOrder = i
+		t.AutomaticSize = Enum.AutomaticSize.X
+		t.Size = UDim2.fromOffset(0, 24)
+		t.TextXAlignment = Enum.TextXAlignment.Center
+		t.BackgroundTransparency = 0
+		t.BackgroundColor3 = if i % 2 == 1 then Color3.fromRGB(150, 196, 110) else Color3.fromRGB(120, 170, 220)
+		UITheme.corner(t, 5)
+		UITheme.stroke(t, UITheme.WoodDark, 2)
+		UITheme.padding(t, 4)
+	end
+	for slot, frame in cardSlots do
+		for _, child in frame:GetChildren() do
+			if child:IsA("GuiObject") and child.Name == "Item" then
+				child:Destroy()
+			end
+		end
+		local itemId = view.Equipment[slot]
+		local def = if itemId then ItemsConfig.Items[itemId] else nil
+		if def and def.Icon then
+			local icon = iconInto(frame, def.Icon, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), def.Color)
+			icon.Name = "Item"
+		end
+	end
+	local mine = view.PossessedBy == player.UserId
+	UITheme.setActive(playButton, mine)
+	playButton.Text = if mine then "PLAYING" else "PLAY"
+	releaseButton.Visible = mine
+end
+
 local function refresh()
+	refreshCard()
 	if not panel.Visible then
 		return
 	end
@@ -188,17 +322,22 @@ local function refresh()
 			row = makeRow(id, i)
 			rows[id] = row
 		end
+		local selected = State.SelectedColonist == id
+		local probation = isProbation(view)
 		row.Frame.LayoutOrder = i
+		row.Name.Text = view.Name
 		row.Activity.Text = view.Activity
-		for job, cell in row.Cells do
-			styleCell(cell, view.Priorities[job] or 0, GameConfig.ActiveJobs[job] == true)
+		row.Name.FontFace = if selected then UITheme.Font else UITheme.BodyFont
+		row.Name.TextSize = if selected then 14 else 20
+		row.Crown.Visible = view.Origin == "Founder"
+		row.Probation.Visible = probation
+		local plate = row.Frame:FindFirstChild("Plate") :: TextButton?
+		if plate then
+			plate.BackgroundColor3 = if probation then REFUGEE_BG elseif selected then UITheme.Parchment else UITheme.ParchmentDark
 		end
-		row.SetHunger(view.Needs.Hunger)
-		row.SetSleep(view.Needs.Sleep)
-		local mine = view.PossessedBy == player.UserId
-		row.Play.Text = if mine then "Stop" else "Play"
-		UITheme.setActive(row.Play, mine)
-		row.Frame.BackgroundTransparency = if State.SelectedColonist == id then 0.1 else 0.6
+		for job, cell in row.Cells do
+			styleCell(cell, view.Priorities[job] or 0, GameConfig.ActiveJobs[job] == true, selected, job == "Guard" and probation)
+		end
 	end
 	for id, row in rows do
 		if not State.Colonists[id] then
@@ -217,31 +356,41 @@ function ColonistUIController.isOpen(): boolean
 	return panel.Visible
 end
 
-function ColonistUIController.init(parent: Instance)
-	local gui = UITheme.screenGui("ClanPanel", 10)
-	gui.Parent = parent
-
-	local outer, inner = UITheme.panel("Clan", gui)
-	outer.AnchorPoint = Vector2.new(1, 0)
-	outer.Position = UDim2.new(1, -12, 0, 64)
-	outer.Size = UDim2.fromOffset(PANEL_W, 330)
-	outer.Visible = true
-	panel = outer
+local function fitScale(frame: GuiObject, width: number, height: number)
 	local scale = Instance.new("UIScale")
-	scale.Parent = outer
+	scale.Parent = frame
 	local function fit()
 		local cam = workspace.CurrentCamera
-		local width = if cam then cam.ViewportSize.X else 1000
-		scale.Scale = math.min(1, (width - 24) / PANEL_W)
+		local size = if cam then cam.ViewportSize else Vector2.new(1200, 800)
+		scale.Scale = math.min(1, (size.X - 24) / width, (size.Y - 150) / height)
 	end
 	fit()
 	if workspace.CurrentCamera then
 		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	end
+end
 
-	local title = UITheme.label("Your Clan", 14, inner, UITheme.Font)
-	title.Position = UDim2.fromOffset(10, 8)
-	title.Size = UDim2.fromOffset(200, 18)
+local function buildPanel(gui: ScreenGui)
+	local outer, inner = UITheme.panel("Clan", gui)
+	outer.AnchorPoint = Vector2.new(0.5, 0.5)
+	outer.Position = UDim2.new(0.5, -CARD_W // 2 + 20, 0.5, 0)
+	outer.Size = UDim2.fromOffset(PANEL_W, 470)
+	outer.Visible = false
+	panel = outer
+	fitScale(outer, PANEL_W + CARD_W + 30, 520)
+
+	-- "CLAN" title tab sitting on the top edge
+	local tab, tabInner = UITheme.panel("Tab", outer)
+	tab.AnchorPoint = Vector2.new(0.5, 1)
+	tab.Position = UDim2.new(0.5, 0, 0, 10)
+	tab.Size = UDim2.fromOffset(180, 46)
+	tabInner.BackgroundColor3 = UITheme.WoodDark
+	local title = UITheme.label("CLAN", 16, tabInner, UITheme.Font)
+	title.Size = UDim2.fromScale(1, 1)
+	title.TextXAlignment = Enum.TextXAlignment.Center
+	title.TextColor3 = UITheme.Parchment
+
+	inner.BackgroundColor3 = UITheme.WoodDark
 
 	local close = UITheme.button("X", inner)
 	close.AnchorPoint = Vector2.new(1, 0)
@@ -251,35 +400,30 @@ function ColonistUIController.init(parent: Instance)
 		ColonistUIController.toggle(false)
 	end)
 
-	-- column headers
+	-- column headers: icon + job name
 	local header = Instance.new("Frame")
 	header.BackgroundTransparency = 1
-	header.Position = UDim2.fromOffset(4, 32)
-	header.Size = UDim2.new(1, -8, 0, 20)
+	header.Position = UDim2.fromOffset(4, 10)
+	header.Size = UDim2.new(1, -8, 0, 56)
 	header.Parent = inner
 	for i, job in GameConfig.JobTypes do
-		local h = UITheme.label(job, 13, header)
-		h.Position = UDim2.fromOffset(NAME_W + (i - 1) * CELL_W, 0)
+		local x = NAME_W + (i - 1) * CELL_W
+		iconInto(header, JOB_ICONS[job] or "", UDim2.fromOffset(30, 30), UDim2.fromOffset(x + (CELL_W - 30) // 2, 0), nil)
+		local h = UITheme.label(job, 14, header)
+		h.Position = UDim2.fromOffset(x, 34)
 		h.Size = UDim2.fromOffset(CELL_W, 18)
 		h.TextXAlignment = Enum.TextXAlignment.Center
-		h.TextColor3 = if GameConfig.ActiveJobs[job] then UITheme.Ink else UITheme.InkSoft
+		h.TextColor3 = if GameConfig.ActiveJobs[job] then UITheme.Parchment else UITheme.ParchmentDark
 		if not GameConfig.ActiveJobs[job] then
 			h.Text = job .. "*"
 		end
 	end
-	local barX = NAME_W + #GameConfig.JobTypes * CELL_W + 8
-	local hh = UITheme.label("Hunger", 13, header)
-	hh.Position = UDim2.fromOffset(barX, 0)
-	hh.Size = UDim2.fromOffset(BAR_W, 18)
-	local sh = UITheme.label("Sleep", 13, header)
-	sh.Position = UDim2.fromOffset(barX + BAR_W, 0)
-	sh.Size = UDim2.fromOffset(BAR_W, 18)
 
 	local scroller = Instance.new("ScrollingFrame")
 	scroller.BackgroundTransparency = 1
 	scroller.BorderSizePixel = 0
-	scroller.Position = UDim2.fromOffset(4, 54)
-	scroller.Size = UDim2.new(1, -8, 1, -78)
+	scroller.Position = UDim2.fromOffset(4, 70)
+	scroller.Size = UDim2.new(1, -8, 1, -94)
 	scroller.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroller.CanvasSize = UDim2.new()
 	scroller.ScrollBarThickness = 6
@@ -290,11 +434,167 @@ function ColonistUIController.init(parent: Instance)
 	layout.Parent = scroller
 	list = scroller
 
-	local foot = UITheme.label("1 = first, 5 = last, - = never. Right-click to go back. *coming in later updates", 12, inner)
+	local foot = UITheme.label("1 = first, 5 = last, - = never. Right-click to go back. *coming later", 12, inner)
 	foot.AnchorPoint = Vector2.new(0, 1)
 	foot.Position = UDim2.new(0, 10, 1, -4)
 	foot.Size = UDim2.new(1, -20, 0, 16)
-	foot.TextColor3 = UITheme.InkSoft
+	foot.TextColor3 = UITheme.ParchmentDark
+end
+
+local function buildCard(gui: ScreenGui)
+	local outer, inner = UITheme.panel("Villager", gui)
+	outer.AnchorPoint = Vector2.new(1, 0.5)
+	outer.Position = UDim2.new(1, -10, 0.5, -20)
+	outer.Size = UDim2.fromOffset(CARD_W, 520)
+	outer.Visible = false
+	card = outer
+	fitScale(outer, CARD_W + 20, 560)
+
+	local portraitFrame = Instance.new("Frame")
+	portraitFrame.BackgroundColor3 = UITheme.ParchmentDark
+	portraitFrame.BorderSizePixel = 0
+	portraitFrame.Position = UDim2.fromOffset(8, 8)
+	portraitFrame.Size = UDim2.fromOffset(120, 140)
+	portraitFrame.Parent = inner
+	UITheme.corner(portraitFrame, 4)
+	UITheme.stroke(portraitFrame, UITheme.WoodDark, 2)
+	local portrait = Instance.new("ImageLabel")
+	portrait.BackgroundTransparency = 1
+	portrait.Position = UDim2.fromOffset(6, 6)
+	portrait.Size = UDim2.new(1, -12, 1, -12)
+	portrait.ScaleType = Enum.ScaleType.Fit
+	portrait.Parent = portraitFrame
+	cardPortrait = portrait
+
+	cardName = UITheme.label("", 22, inner)
+	cardName.Position = UDim2.fromOffset(138, 8)
+	cardName.Size = UDim2.new(1, -146, 0, 26)
+
+	-- needs: icon + bar (hunger, warmth, sleep, mana)
+	local needs = {
+		{ Key = "Hunger", Icon = "raw_meat", Color = Color3.fromRGB(232, 140, 60) },
+		{ Key = "Warmth", Sprite = "Campfire", Color = Color3.fromRGB(226, 90, 60) },
+		{ Key = "Sleep", Glyph = "z", Color = Color3.fromRGB(120, 100, 200) },
+		{ Key = "Mana", Icon = "mana_crystal", Color = Color3.fromRGB(80, 200, 230) },
+	} :: { { Key: string, Icon: string?, Sprite: string?, Glyph: string?, Color: Color3 } }
+	for i, need in needs do
+		local y = 40 + (i - 1) * 27
+		if need.Icon then
+			iconInto(inner, need.Icon, UDim2.fromOffset(22, 22), UDim2.fromOffset(138, y), need.Color)
+		elseif need.Sprite then
+			local img = Instance.new("ImageLabel")
+			img.BackgroundTransparency = 1
+			img.Position = UDim2.fromOffset(138, y)
+			img.Size = UDim2.fromOffset(22, 22)
+			img.ScaleType = Enum.ScaleType.Fit
+			img.Parent = inner
+			local sprite = PixelArt.buildingSprite(need.Sprite)
+			if not (sprite and UserArt.apply(img, sprite :: any)) then
+				img.BackgroundTransparency = 0
+				img.BackgroundColor3 = need.Color
+			end
+		else
+			local g = UITheme.label(need.Glyph or "", 16, inner, UITheme.Font)
+			g.Position = UDim2.fromOffset(140, y)
+			g.Size = UDim2.fromOffset(20, 22)
+			g.TextColor3 = need.Color
+		end
+		local bar, set = UITheme.bar(inner, need.Color)
+		bar.Position = UDim2.fromOffset(166, y + 5)
+		bar.Size = UDim2.new(1, -176, 0, 14)
+		cardBars[need.Key] = set
+	end
+
+	-- skills: exactly the five from the PRD, two columns
+	local skillsBox = Instance.new("Frame")
+	skillsBox.BackgroundTransparency = 1
+	skillsBox.Position = UDim2.fromOffset(8, 158)
+	skillsBox.Size = UDim2.new(1, -16, 0, 96)
+	skillsBox.Parent = inner
+	for i, skill in GameConfig.SkillNames do
+		local col = if i <= 3 then 0 else 1
+		local rowIndex = if i <= 3 then i - 1 else i - 4
+		local l = UITheme.label(skill, 18, skillsBox)
+		l.Position = UDim2.new(col * 0.5, 4, 0, rowIndex * 30)
+		l.Size = UDim2.new(0.5, -50, 0, 26)
+		local v = UITheme.label("0", 14, skillsBox, UITheme.Font)
+		v.Position = UDim2.new(col * 0.5 + 0.5, -42, 0, rowIndex * 30 + 2)
+		v.Size = UDim2.fromOffset(32, 22)
+		v.TextXAlignment = Enum.TextXAlignment.Center
+		v.BackgroundTransparency = 0
+		v.BackgroundColor3 = UITheme.WoodDark
+		v.TextColor3 = UITheme.Parchment
+		UITheme.corner(v, 3)
+		cardSkills[skill] = v
+	end
+
+	local traits = Instance.new("Frame")
+	traits.BackgroundTransparency = 1
+	traits.Position = UDim2.fromOffset(8, 258)
+	traits.Size = UDim2.new(1, -16, 0, 30)
+	traits.Parent = inner
+	local traitLayout = Instance.new("UIListLayout")
+	traitLayout.FillDirection = Enum.FillDirection.Horizontal
+	traitLayout.Padding = UDim.new(0, 6)
+	traitLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	traitLayout.Parent = traits
+	cardTraits = traits
+
+	-- equipment slots
+	local slotW = (CARD_W - 28) / #SLOTS
+	for i, slot in SLOTS do
+		local x = 8 + (i - 1) * slotW
+		local l = UITheme.label(slot, if slot == "Accessory" then 11 else 14, inner)
+		l.Position = UDim2.fromOffset(x, 296)
+		l.Size = UDim2.fromOffset(slotW, 16)
+		l.TextXAlignment = Enum.TextXAlignment.Center
+		local box = Instance.new("Frame")
+		box.Name = slot
+		box.BackgroundColor3 = UITheme.ParchmentDark
+		box.BorderSizePixel = 0
+		box.Position = UDim2.fromOffset(x + 3, 314)
+		box.Size = UDim2.fromOffset(slotW - 6, slotW - 6)
+		box.Parent = inner
+		UITheme.corner(box, 4)
+		UITheme.stroke(box, UITheme.WoodDark, 2)
+		cardSlots[slot] = box
+	end
+
+	-- PLAY / RELEASE
+	local play = UITheme.button("PLAY", inner)
+	play.Position = UDim2.new(0, 8, 1, -112)
+	play.Size = UDim2.new(1, -16, 0, 56)
+	play.FontFace = UITheme.Font
+	play.TextSize = 24
+	play.BackgroundColor3 = Color3.fromRGB(92, 168, 76)
+	play.MouseButton1Click:Connect(function()
+		local id = State.SelectedColonist
+		if id and possessHandler then
+			possessHandler(id)
+		end
+	end)
+	playButton = play
+	local release = UITheme.button("RELEASE", inner)
+	release.AnchorPoint = Vector2.new(0.5, 0)
+	release.Position = UDim2.new(0.5, 0, 1, -50)
+	release.Size = UDim2.fromOffset(160, 40)
+	release.FontFace = UITheme.Font
+	release.TextSize = 14
+	release.Visible = false
+	release.MouseButton1Click:Connect(function()
+		if possessHandler then
+			possessHandler(nil)
+		end
+	end)
+	releaseButton = release
+end
+
+function ColonistUIController.init(parent: Instance)
+	local gui = UITheme.screenGui("ClanPanel", 10)
+	gui.Parent = parent
+
+	buildPanel(gui)
+	buildCard(gui)
 
 	State.ColonistsUpdated:Connect(refresh)
 	State.SelectionChanged:Connect(refresh)
