@@ -1,0 +1,684 @@
+--!strict
+-- Autonomous colonist brain. Runs on the server sim tick (GameConfig.TickRate Hz):
+--   1. needs decay
+--   2. the current action advances (walk along an A* path, work, sleep)
+--   3. idle colonists decide what to do next:
+--        critical needs first (eat, sleep), then open work orders ordered by the
+--        player's Job Priority Matrix (1 = first, 5 = last, 0 = never).
+-- Colonists in Play mode (PossessedBy set) are skipped here; PossessionService drives them.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ConfigFolder = Shared:WaitForChild("Config")
+local GridMath = require(Shared:WaitForChild("GridMath"))
+local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
+local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
+
+local ColonyService = require(script.Parent.ColonyService)
+
+type Colony = ColonyService.Colony
+type ColonistRuntime = ColonyService.ColonistRuntime
+type Job = ColonyService.Job
+
+local N = GameConfig.GridSize
+local NN = N * N
+local NEEDS = GameConfig.Needs
+local CANDIDATES_TO_TRY = 4
+local UNREACHABLE_SECONDS = 12
+local FOOD_ITEMS = ItemsConfig.foodItems()
+
+local ColonistAIService = {}
+
+-- Small helpers -------------------------------------------------------------------
+
+local function hasTrait(c: ColonistRuntime, trait: string): boolean
+	return table.find(c.Data.Traits, trait) ~= nil
+end
+
+function ColonistAIService.tileOf(c: ColonistRuntime): number
+	local x = math.clamp(math.round(c.X), 0, N - 1)
+	local y = math.clamp(math.round(c.Y), 0, N - 1)
+	return GridMath.toIndex(x, y)
+end
+local tileOf = ColonistAIService.tileOf
+
+function ColonistAIService.moveSpeed(c: ColonistRuntime): number
+	local speed = GameConfig.ColonistSpeed
+	if hasTrait(c, "Nimble") then
+		speed *= 1.15
+	end
+	if c.Data.Needs.Hunger <= 0 then
+		speed *= 0.7
+	end
+	return speed
+end
+
+function ColonistAIService.workSpeed(c: ColonistRuntime, skill: string): number
+	local level = c.Data.Skills[skill] or 0
+	local speed = 0.5 + level * 0.1
+	if hasTrait(c, "Diligent") then
+		speed *= 1.15
+	elseif hasTrait(c, "Lazy") then
+		speed *= 0.85
+	end
+	if c.Data.Needs.Hunger <= 0 then
+		speed *= 0.6
+	end
+	if c.Data.Needs.Sleep <= 0 then
+		speed *= 0.7
+	end
+	return speed
+end
+
+local function gainSkill(c: ColonistRuntime, skill: string, amount: number)
+	local skills = c.Data.Skills
+	skills[skill] = math.min(10, (skills[skill] or 0) + amount)
+end
+
+local function isUnreachable(colony: Colony, key: string): boolean
+	local untilTime = colony.Unreachable[key]
+	return untilTime ~= nil and untilTime > os.clock()
+end
+
+local function markUnreachable(colony: Colony, key: string)
+	colony.Unreachable[key] = os.clock() + UNREACHABLE_SECONDS
+end
+
+-- Job lifecycle -------------------------------------------------------------------
+
+local function setIdle(c: ColonistRuntime, cooldown: number)
+	c.Job = nil
+	c.Path = nil
+	c.State = "Idle"
+	c.Activity = "Idle"
+	c.WorkLeft = 0
+	c.WorkTotal = 0
+	c.ThinkCooldown = cooldown
+end
+
+function ColonistAIService.finishJob(colony: Colony, c: ColonistRuntime)
+	local job = c.Job
+	if job then
+		ColonyService.release(colony, job.Key)
+	end
+	setIdle(c, 0)
+end
+
+-- Stops whatever the colonist is doing. Anything carried is dropped where they stand so
+-- a hauler can bring it back.
+function ColonistAIService.abortJob(colony: Colony, c: ColonistRuntime)
+	local job = c.Job
+	if job then
+		ColonyService.release(colony, job.Key)
+	end
+	local carry = c.Carrying
+	if carry then
+		if job and job.Kind == "Build" then
+			-- materials already counted toward Ideas: put them straight back
+			ColonyService.refund(colony, carry.Item, carry.Count)
+		else
+			ColonyService.dropGround(colony, tileOf(c), carry.Item, carry.Count)
+		end
+		c.Carrying = nil
+	end
+	setIdle(c, 0.5)
+end
+
+local function isAdjacentOrOn(a: number, b: number): boolean
+	return GridMath.manhattan(a, b) <= 1
+end
+
+-- Plans an A* path. adjacent = true means "stand on or next to the target" (used for
+-- trees, blueprints and other things you work on from the side).
+local function startPath(colony: Colony, c: ColonistRuntime, target: number, adjacent: boolean): boolean
+	local path = GridMath.findPath(tileOf(c), {
+		isWalkable = function(i: number): boolean
+			return ColonyService.isWalkable(colony, i)
+		end,
+		isGoal = function(i: number): boolean
+			if adjacent then
+				return isAdjacentOrOn(i, target)
+			end
+			return i == target
+		end,
+		heuristicTarget = target,
+	})
+	if not path then
+		return false
+	end
+	c.Path = path
+	c.PathPos = 1
+	c.PathTarget = target
+	c.PathAdjacent = adjacent
+	c.State = "Moving"
+	return true
+end
+
+-- Picks the nearest few candidates by straight distance and returns after the first
+-- one that has a path. `onFound` sets up the job.
+local function tryNearest(
+	colony: Colony,
+	c: ColonistRuntime,
+	candidates: { { Index: number, Key: string } },
+	adjacent: boolean,
+	onFound: (candidate: { Index: number, Key: string }) -> ()
+): boolean
+	if #candidates == 0 then
+		return false
+	end
+	local here = tileOf(c)
+	table.sort(candidates, function(a, b)
+		return GridMath.manhattan(here, a.Index) < GridMath.manhattan(here, b.Index)
+	end)
+	for i = 1, math.min(CANDIDATES_TO_TRY, #candidates) do
+		local candidate = candidates[i]
+		if ColonyService.reserve(colony, candidate.Key, c.Data.Id) then
+			if startPath(colony, c, candidate.Index, adjacent) then
+				onFound(candidate)
+				return true
+			end
+			ColonyService.release(colony, candidate.Key)
+			markUnreachable(colony, candidate.Key)
+		end
+	end
+	return false
+end
+
+local function nearestStockpilePath(colony: Colony, c: ColonistRuntime): boolean
+	local tiles = ColonyService.stockpileTiles(colony)
+	if #tiles == 0 then
+		return false
+	end
+	local here = tileOf(c)
+	local sorted = table.clone(tiles)
+	table.sort(sorted, function(a, b)
+		return GridMath.manhattan(here, a) < GridMath.manhattan(here, b)
+	end)
+	for i = 1, math.min(3, #sorted) do
+		if startPath(colony, c, sorted[i], false) then
+			return true
+		end
+	end
+	return false
+end
+
+local function anyFoodInStockpile(colony: Colony): boolean
+	for _, item in FOOD_ITEMS do
+		if (colony.Save.Stockpile[item] or 0) > 0 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Needs -----------------------------------------------------------------------------
+
+local function tryEat(colony: Colony, c: ColonistRuntime): boolean
+	if not anyFoodInStockpile(colony) then
+		return false
+	end
+	if not nearestStockpilePath(colony, c) then
+		return false
+	end
+	c.Job = { Kind = "Eat", Phase = "ToFood", Target = c.PathTarget }
+	c.Activity = "Going to eat"
+	return true
+end
+
+local function trySleep(colony: Colony, c: ColonistRuntime): boolean
+	local candidates = {}
+	for id, b in colony.Buildings do
+		if b.Type == "Bed" and not ColonyService.isBlueprint(b) then
+			local key = "Bed:" .. id
+			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				table.insert(candidates, { Index = GridMath.toIndex(b.GridX, b.GridY), Key = key })
+			end
+		end
+	end
+	local found = tryNearest(colony, c, candidates, false, function(candidate)
+		c.Job = { Kind = "Sleep", Phase = "ToBed", Key = candidate.Key, Target = candidate.Index }
+		c.Activity = "Going to bed"
+	end)
+	if found then
+		return true
+	end
+	-- No free bed: curl up on the ground.
+	c.Job = { Kind = "Sleep", Phase = "Ground", Target = tileOf(c) }
+	c.State = "Sleeping"
+	c.Activity = "Sleeping on the ground"
+	return true
+end
+
+local function eatNow(colony: Colony, c: ColonistRuntime)
+	local needs = c.Data.Needs
+	for _ = 1, 4 do
+		if needs.Hunger >= 90 then
+			break
+		end
+		local ate = false
+		for _, item in FOOD_ITEMS do
+			if ColonyService.withdraw(colony, item, 1) > 0 then
+				needs.Hunger = math.min(100, needs.Hunger + (ItemsConfig.Items[item].FoodValue or 0))
+				ate = true
+				break
+			end
+		end
+		if not ate then
+			break
+		end
+	end
+end
+
+-- Work orders -------------------------------------------------------------------------
+
+local function tryGather(colony: Colony, c: ColonistRuntime): boolean
+	local candidates = {}
+	for i = 1, NN do
+		local zone = colony.Zones[i]
+		if zone ~= "." and zone ~= "S" then
+			local node = ItemsConfig.ResourceNodes[colony.Resources[i]]
+			if node and GameConfig.ZoneKinds[node.Zone].Code == zone then
+				local key = "G:" .. i
+				if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+					table.insert(candidates, { Index = i, Key = key })
+				end
+			end
+		end
+	end
+	return tryNearest(colony, c, candidates, true, function(candidate)
+		local node = ItemsConfig.ResourceNodes[colony.Resources[candidate.Index]]
+		c.Job = { Kind = "Gather", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
+		c.Activity = "Heading to " .. string.lower(node.DisplayName)
+	end)
+end
+
+local function tryHaul(colony: Colony, c: ColonistRuntime): boolean
+	if #ColonyService.stockpileTiles(colony) == 0 then
+		return false
+	end
+	local candidates = {}
+	for index in colony.Ground do
+		if not ColonyService.isStockpileTile(colony, index) then
+			local key = "H:" .. index
+			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				table.insert(candidates, { Index = index, Key = key })
+			end
+		end
+	end
+	return tryNearest(colony, c, candidates, true, function(candidate)
+		local stack = colony.Ground[candidate.Index]
+		c.Job = { Kind = "Haul", Phase = "ToItem", Key = candidate.Key, Target = candidate.Index }
+		c.Activity = "Fetching " .. string.lower(ItemsConfig.Items[stack.Item].DisplayName)
+	end)
+end
+
+local function tryBuild(colony: Colony, c: ColonistRuntime): boolean
+	local candidates = {}
+	local needsMaterial: { [string]: string } = {} -- key -> item to fetch
+	for id, b in colony.Buildings do
+		if ColonyService.isBlueprint(b) then
+			local key = "B:" .. id
+			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				local missing = ColonyService.missingMaterials(b)
+				local fetch: string? = nil
+				local blocked = false
+				if next(missing) ~= nil then
+					blocked = true
+					for item in missing do
+						if (colony.Save.Stockpile[item] or 0) > 0 then
+							fetch = item
+							blocked = false
+							break
+						end
+					end
+				end
+				if not blocked then
+					table.insert(candidates, { Index = GridMath.toIndex(b.GridX, b.GridY), Key = key })
+					if fetch then
+						needsMaterial[key] = fetch
+					end
+				end
+			end
+		end
+	end
+	if #candidates == 0 then
+		return false
+	end
+
+	-- Sort by distance to the colonist and take the closest blueprint.
+	local here = tileOf(c)
+	table.sort(candidates, function(a, b)
+		return GridMath.manhattan(here, a.Index) < GridMath.manhattan(here, b.Index)
+	end)
+	for i = 1, math.min(CANDIDATES_TO_TRY, #candidates) do
+		local candidate = candidates[i]
+		local building = colony.BuildingAt[candidate.Index]
+		if building and ColonyService.reserve(colony, candidate.Key, c.Data.Id) then
+			local fetch = needsMaterial[candidate.Key]
+			local def = BuildingsConfig[building.Type]
+			if fetch then
+				if nearestStockpilePath(colony, c) then
+					c.Job = {
+						Kind = "Build",
+						Phase = "ToStockpile",
+						Key = candidate.Key,
+						Target = candidate.Index,
+						BuildingId = building.Id,
+						Item = fetch,
+					}
+					c.Activity = "Fetching " .. string.lower(ItemsConfig.Items[fetch].DisplayName) .. " for " .. def.DisplayName
+					return true
+				end
+			elseif startPath(colony, c, candidate.Index, true) then
+				c.Job = { Kind = "Build", Phase = "ToSite", Key = candidate.Key, Target = candidate.Index, BuildingId = building.Id }
+				c.Activity = "Going to build " .. def.DisplayName
+				return true
+			end
+			ColonyService.release(colony, candidate.Key)
+			markUnreachable(colony, candidate.Key)
+		end
+	end
+	return false
+end
+
+local FINDERS: { [string]: (Colony, ColonistRuntime) -> boolean } = {
+	Gather = tryGather,
+	Haul = tryHaul,
+	Build = tryBuild,
+	-- Craft, Farm and Guard get work orders in later milestones.
+}
+
+local function tryWander(colony: Colony, c: ColonistRuntime): boolean
+	if math.random() > 0.35 then
+		return false
+	end
+	local x, y = math.round(c.X), math.round(c.Y)
+	for _ = 1, 6 do
+		local tx, ty = x + math.random(-3, 3), y + math.random(-3, 3)
+		if GridMath.inBounds(tx, ty) then
+			local target = GridMath.toIndex(tx, ty)
+			if ColonyService.isWalkable(colony, target) and startPath(colony, c, target, false) then
+				c.Job = { Kind = "Wander", Phase = "Walk", Target = target }
+				c.Activity = "Strolling"
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function decide(colony: Colony, c: ColonistRuntime): boolean
+	local needs = c.Data.Needs
+	if needs.Hunger < NEEDS.HungerThreshold and tryEat(colony, c) then
+		return true
+	end
+	if needs.Sleep < NEEDS.SleepThreshold and trySleep(colony, c) then
+		return true
+	end
+	-- Warmth (stand near a hearth) arrives with WorldSimService in Milestone 3.
+
+	local priorities = c.Data.Priorities
+	for level = 1, GameConfig.MaxPriority do
+		for _, job in GameConfig.JobTypes do
+			if priorities[job] == level then
+				local finder = FINDERS[job]
+				if finder and finder(colony, c) then
+					return true
+				end
+			end
+		end
+	end
+	return tryWander(colony, c)
+end
+
+-- Arrival & completion ------------------------------------------------------------------
+
+local function onArrive(colony: Colony, c: ColonistRuntime)
+	local job = c.Job
+	c.Path = nil
+	if not job then
+		setIdle(c, 0)
+		return
+	end
+
+	if job.Kind == "Gather" then
+		local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
+		if not node or colony.Zones[job.Target] ~= GameConfig.ZoneKinds[node.Zone].Code then
+			ColonistAIService.abortJob(colony, c)
+			return
+		end
+		c.State = "Working"
+		c.WorkTotal = node.WorkSeconds
+		c.WorkLeft = node.WorkSeconds
+		c.Activity = node.Verb .. " " .. string.lower(node.DisplayName)
+	elseif job.Kind == "Haul" then
+		if job.Phase == "ToItem" then
+			local item, count = ColonyService.takeGround(colony, job.Target, GameConfig.CarryCapacity)
+			ColonyService.release(colony, job.Key)
+			job.Key = nil
+			if not item or count == 0 then
+				setIdle(c, 0)
+				return
+			end
+			c.Carrying = { Item = item, Count = count }
+			if not nearestStockpilePath(colony, c) then
+				ColonistAIService.abortJob(colony, c)
+				return
+			end
+			job.Phase = "ToStockpile"
+			c.Activity = "Hauling " .. string.lower(ItemsConfig.Items[item].DisplayName)
+		else
+			local carry = c.Carrying
+			if carry and ColonyService.isStockpileTile(colony, tileOf(c)) then
+				ColonyService.deposit(colony, carry.Item, carry.Count)
+				c.Carrying = nil
+				ColonistAIService.finishJob(colony, c)
+			else
+				ColonistAIService.abortJob(colony, c)
+			end
+		end
+	elseif job.Kind == "Build" then
+		local building = if job.BuildingId then colony.Buildings[job.BuildingId] else nil
+		if not building or not ColonyService.isBlueprint(building) then
+			ColonistAIService.abortJob(colony, c)
+			return
+		end
+		local def = BuildingsConfig[building.Type]
+		local meta = building.Metadata :: { [string]: any }
+		if job.Phase == "ToStockpile" then
+			local item = job.Item :: string
+			local missing = ColonyService.missingMaterials(building)[item] or 0
+			local taken = ColonyService.withdraw(colony, item, math.min(missing, GameConfig.CarryCapacity))
+			if taken == 0 then
+				ColonistAIService.abortJob(colony, c)
+				return
+			end
+			c.Carrying = { Item = item, Count = taken }
+			if not startPath(colony, c, job.Target, true) then
+				ColonistAIService.abortJob(colony, c)
+				return
+			end
+			job.Phase = "ToSite"
+			c.Activity = "Carrying " .. string.lower(ItemsConfig.Items[item].DisplayName) .. " to " .. def.DisplayName
+		elseif job.Phase == "ToSite" then
+			local carry = c.Carrying
+			if carry then
+				local delivered: { [string]: number } = meta.Delivered or {}
+				delivered[carry.Item] = (delivered[carry.Item] or 0) + carry.Count
+				meta.Delivered = delivered
+				c.Carrying = nil
+				ColonyService.buildingChanged(colony, building)
+			end
+			if next(ColonyService.missingMaterials(building)) ~= nil then
+				ColonistAIService.finishJob(colony, c) -- more trips needed; re-plan next tick
+				return
+			end
+			local done = meta.Progress or 0
+			c.State = "Working"
+			c.WorkTotal = def.BuildSeconds
+			c.WorkLeft = math.max(0.1, def.BuildSeconds - done)
+			job.Phase = "Working"
+			c.Activity = "Building " .. def.DisplayName
+		end
+	elseif job.Kind == "Eat" then
+		if not ColonyService.isStockpileTile(colony, tileOf(c)) then
+			ColonistAIService.abortJob(colony, c)
+			return
+		end
+		c.State = "Working"
+		c.WorkTotal = NEEDS.EatSeconds
+		c.WorkLeft = NEEDS.EatSeconds
+		c.Activity = "Eating"
+	elseif job.Kind == "Sleep" then
+		c.State = "Sleeping"
+		c.Activity = "Sleeping in bed"
+	else
+		ColonistAIService.finishJob(colony, c)
+	end
+end
+
+local function completeWork(colony: Colony, c: ColonistRuntime)
+	local job = c.Job
+	if not job then
+		setIdle(c, 0)
+		return
+	end
+	if job.Kind == "Gather" then
+		ColonyService.harvest(colony, job.Target)
+		gainSkill(c, "Gather", 0.05)
+	elseif job.Kind == "Build" then
+		local building = if job.BuildingId then colony.Buildings[job.BuildingId] else nil
+		if building and ColonyService.isBlueprint(building) then
+			ColonyService.completeBuilding(colony, building)
+			gainSkill(c, "Build", 0.08)
+		end
+	elseif job.Kind == "Eat" then
+		eatNow(colony, c)
+	end
+	ColonistAIService.finishJob(colony, c)
+end
+
+-- Per-tick updates --------------------------------------------------------------------
+
+local function updateNeeds(c: ColonistRuntime, dt: number)
+	local needs = c.Data.Needs
+	local hungerRate = NEEDS.HungerDecayPerSecond * (if hasTrait(c, "Glutton") then 1.3 else 1)
+	if c.State == "Sleeping" then
+		hungerRate *= 0.5
+	end
+	needs.Hunger = math.max(0, needs.Hunger - hungerRate * dt)
+	if c.State ~= "Sleeping" then
+		local sleepRate = NEEDS.SleepDecayPerSecond * (if hasTrait(c, "Sleepyhead") then 1.3 else 1)
+		needs.Sleep = math.max(0, needs.Sleep - sleepRate * dt)
+	end
+end
+
+local function advanceMove(colony: Colony, c: ColonistRuntime, dt: number)
+	local path = c.Path
+	if not path then
+		onArrive(colony, c)
+		return
+	end
+	local budget = ColonistAIService.moveSpeed(c) * dt
+	while budget > 0 do
+		local nextIndex = path[c.PathPos]
+		if nextIndex == nil then
+			break
+		end
+		if not ColonyService.isWalkable(colony, nextIndex) then
+			-- Something was built in the way: re-plan once, otherwise give up.
+			if not startPath(colony, c, c.PathTarget, c.PathAdjacent) then
+				ColonistAIService.abortJob(colony, c)
+			end
+			return
+		end
+		local nx, ny = GridMath.fromIndex(nextIndex)
+		local dx, dy = nx - c.X, ny - c.Y
+		local dist = math.sqrt(dx * dx + dy * dy)
+		if dist <= budget then
+			c.X, c.Y = nx, ny
+			budget -= dist
+			c.PathPos += 1
+		else
+			c.X += dx / dist * budget
+			c.Y += dy / dist * budget
+			budget = 0
+		end
+	end
+	if c.PathPos > #path then
+		onArrive(colony, c)
+	end
+end
+
+local function advanceWork(colony: Colony, c: ColonistRuntime, dt: number)
+	local job = c.Job
+	if not job then
+		setIdle(c, 0)
+		return
+	end
+	local skill = if job.Kind == "Build" then "Build" elseif job.Kind == "Gather" then "Gather" else nil
+	local speed = if skill then ColonistAIService.workSpeed(c, skill) else 1
+	c.WorkLeft -= dt * speed
+	if job.Kind == "Build" and job.BuildingId then
+		local building = colony.Buildings[job.BuildingId]
+		if building and building.Metadata then
+			building.Metadata.Progress = math.max(0, c.WorkTotal - c.WorkLeft)
+		end
+	end
+	if c.WorkLeft <= 0 then
+		completeWork(colony, c)
+	end
+end
+
+local function advanceSleep(colony: Colony, c: ColonistRuntime, dt: number)
+	local job = c.Job
+	local inBed = job ~= nil and job.Phase == "ToBed"
+	local rate = if inBed then NEEDS.SleepRecoverBed else NEEDS.SleepRecoverGround
+	local needs = c.Data.Needs
+	needs.Sleep = math.min(100, needs.Sleep + rate * dt)
+	if needs.Sleep >= 100 or needs.Hunger < NEEDS.HungerCritical and anyFoodInStockpile(colony) then
+		ColonistAIService.finishJob(colony, c)
+	end
+end
+
+-- Interrupt normal work when a need becomes critical.
+local function checkInterrupt(colony: Colony, c: ColonistRuntime)
+	local job = c.Job
+	if not job or job.Kind == "Eat" or job.Kind == "Sleep" then
+		return
+	end
+	local needs = c.Data.Needs
+	if (needs.Hunger < NEEDS.HungerCritical and anyFoodInStockpile(colony)) or needs.Sleep < NEEDS.SleepCritical then
+		ColonistAIService.abortJob(colony, c)
+		c.ThinkCooldown = 0
+	end
+end
+
+function ColonistAIService.step(colony: Colony, dt: number)
+	for _, c in colony.Colonists do
+		updateNeeds(c, dt)
+		if c.PossessedBy ~= nil then
+			continue -- PossessionService handles Play mode
+		end
+		if c.State == "Moving" then
+			advanceMove(colony, c, dt)
+		elseif c.State == "Working" then
+			advanceWork(colony, c, dt)
+		elseif c.State == "Sleeping" then
+			advanceSleep(colony, c, dt)
+		end
+		checkInterrupt(colony, c)
+		if c.State == "Idle" then
+			c.ThinkCooldown -= dt
+			if c.ThinkCooldown <= 0 then
+				if not decide(colony, c) then
+					c.ThinkCooldown = 1
+				end
+			end
+		end
+	end
+end
+
+return ColonistAIService
