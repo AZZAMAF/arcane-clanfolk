@@ -16,6 +16,7 @@ local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local UserArt = require(script.Parent.UserArt)
+local GameArt = require(script.Parent.GameArt)
 
 local T = GameConfig.TilePixels -- 16
 local N = GameConfig.GridSize
@@ -966,7 +967,8 @@ local function objectAt(view: MapView, x: number, y: number): (Sprite?, boolean)
 		return PixelArt.buildingSprite(building.Type), meta ~= nil and meta.Blueprint == true
 	end
 	local code = view.Resources[index]
-	if code ~= EMPTY then
+	-- trees, rocks and bushes with 32 px art are ImageLabels on top (PixelMapRenderer props)
+	if code ~= EMPTY and not GameArt.ResourceCodes[code] then
 		return resourceSprite(code, x, y), false
 	end
 	return nil, false

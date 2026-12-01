@@ -24,6 +24,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local PixelArt = require(script.Parent.PixelArt)
 local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
+local GameArt = require(script.Parent.GameArt)
 local LoadingScreen = require(script.Parent.LoadingScreen)
 
 local N = GameConfig.GridSize
@@ -617,9 +618,9 @@ end
 
 -- Wolves --------------------------------------------------------------------------------
 
-type WolfSprite = { Root: ImageLabel, Eyes: Frame, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean }
+type WolfSprite = { Root: ImageLabel, Eyes: Frame, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean, State: string }
 local wolfSprites: { [string]: WolfSprite } = {}
-local WOLF_W, WOLF_H = 20, 13
+local ART = GameArt.ArtPixelsPerTile -- the wolf sheets are drawn for 32 px tiles
 
 syncWolves = function()
 	local now = os.clock()
@@ -632,25 +633,25 @@ syncWolves = function()
 			img.Name = "Wolf_" .. w.Id
 			img.BackgroundTransparency = 1
 			img.AnchorPoint = Vector2.new(0.5, 1)
-			img.Size = UDim2.fromScale(WOLF_W / T / N, WOLF_H / T / N)
+			img.ResampleMode = Enum.ResamplerMode.Pixelated
 			img.Parent = colonistLayer
 			-- eyes stay visible on top of the night darkness
 			local eyes = Instance.new("Frame")
 			eyes.Name = "WolfEyes"
 			eyes.AnchorPoint = Vector2.new(0.5, 0.5)
-			eyes.Size = UDim2.fromScale(2 / T / N, 1 / T / N)
+			eyes.Size = UDim2.fromScale(2 / ART / N, 1 / ART / N)
 			eyes.BackgroundColor3 = Color3.fromRGB(255, 214, 90)
 			eyes.BorderSizePixel = 0
 			eyes.ZIndex = 20
 			eyes.Parent = world
-			ws = { Root = img, Eyes = eyes, FromX = w.X, FromY = w.Y, ToX = w.X, ToY = w.Y, X = w.X, Y = w.Y, T0 = now, Left = false }
+			ws = { Root = img, Eyes = eyes, FromX = w.X, FromY = w.Y, ToX = w.X, ToY = w.Y, X = w.X, Y = w.Y, T0 = now, Left = false, State = w.State }
 			wolfSprites[w.Id] = ws
 		end
 		local wsr = ws :: WolfSprite
 		wsr.FromX, wsr.FromY = wsr.X, wsr.Y
 		wsr.ToX, wsr.ToY = w.X, w.Y
 		wsr.T0 = now
-		wsr.Root.ImageColor3 = if w.State == "Bite" then Color3.fromRGB(255, 150, 150) else Color3.new(1, 1, 1)
+		wsr.State = w.State
 	end
 	for id, ws in wolfSprites do
 		if not seen[id] then
@@ -672,17 +673,143 @@ local function updateWolves(night: number)
 			ws.Left = dx < 0
 		end
 		ws.X, ws.Y = x, y
-		local frame = if moving then 1 + math.floor(os.clock() * 8) % 2 else 1
-		local key = frame * 2 + (if ws.Left then 1 else 0)
+		-- Bite: lunge. Hunting or fleeing on the move: run. Leaving: walk. Standing: growl.
+		local anim = if ws.State == "Bite" then "lunge"
+			elseif not moving then "idle"
+			elseif ws.State == "Leave" then "walk"
+			else "run"
+		local frame = math.floor(os.clock() / GameArt.wolfDelay(anim))
+		local key = anim .. (frame % 6) .. (if ws.Left then "L" else "R")
 		if ws.Root:GetAttribute("Pose") ~= key then
 			ws.Root:SetAttribute("Pose", key)
-			UserArt.apply(ws.Root, PixelArt.wolfSprite(frame, ws.Left) :: any)
+			-- the sheets face right; mirror when heading left
+			local sprite = GameArt.wolfFrame(anim, frame, ws.Left)
+			if sprite then
+				ws.Root.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+				UserArt.apply(ws.Root, sprite)
+			end
 		end
 		ws.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
 		ws.Root.ZIndex = 10 + math.floor(y * 4)
-		local eyeX = x + 0.5 + (if ws.Left then -0.42 else 0.42)
-		ws.Eyes.Position = UDim2.fromScale(eyeX / N, (y + 0.95 - 8.5 / T) / N)
+		-- eye glow sits on the head: about 0.6 tile ahead of centre, 0.66 tile above the paws
+		local eyeX = x + 0.5 + (if ws.Left then -0.6 else 0.6)
+		ws.Eyes.Position = UDim2.fromScale(eyeX / N, (y + 0.95 - 21 / ART) / N)
 		ws.Eyes.BackgroundTransparency = 1 - night
+	end
+end
+
+-- Props ---------------------------------------------------------------------------------
+-- Trees, rocks, bushes and grass decoration drawn with the 32 px art as ImageLabels in the
+-- colonist layer, so they sort by y with villagers and wolves. Only tiles near the screen
+-- get a label (docs/superpowers/specs/2026-12-02-hybrid-renderer-design.md).
+
+type PropLabel = { Label: ImageLabel, Shadow: Frame?, Key: string }
+local props: { [number]: PropLabel } = {}
+local propDirty: { [number]: boolean } = {}
+local propRect = { X0 = 0, Y0 = 0, X1 = -1, Y1 = -1 }
+local PROP_MARGIN = 3 -- tiles beyond the screen edge that keep their labels
+
+local function wantedProp(index: number): (string?, boolean, boolean)
+	local x, y = GridMath.fromIndex(index)
+	local code = State.Resources[index]
+	local plain = code == GameConfig.Empty and State.Terrain[index] == "G" and State.BuildingAt[index] == nil
+		and State.Ground[index] == nil and State.Zones[index] == GameConfig.Empty
+	local name, mirrored = GameArt.propFor(x, y, code, plain)
+	return name, mirrored, GameArt.ResourceCodes[code] == true
+end
+
+local function dropProp(index: number)
+	local p = props[index]
+	if p then
+		p.Label:Destroy()
+		if p.Shadow then
+			p.Shadow:Destroy()
+		end
+		props[index] = nil
+	end
+end
+
+local function placeProp(index: number)
+	local name, mirrored, isResource = wantedProp(index)
+	local key = if name then name .. (if mirrored then "|m" else "") else ""
+	local current = props[index]
+	if current and current.Key == key then
+		return
+	end
+	dropProp(index)
+	if not name then
+		return
+	end
+	local sprite = GameArt.prop(name, mirrored)
+	if not sprite then
+		return
+	end
+	local x, y = GridMath.fromIndex(index)
+	local label = Instance.new("ImageLabel")
+	label.Name = "Prop_" .. name
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+	label.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.97) / N)
+	-- just in front of anyone standing on this tile's row, behind the row below
+	label.ZIndex = 10 + math.floor(y * 4) + 2
+	label.Parent = colonistLayer
+	if not UserArt.apply(label, sprite) then
+		label:Destroy()
+		return
+	end
+	local shadow: Frame? = nil
+	if isResource then
+		-- soft ground shadow so trees and rocks sit on the grass
+		local f = Instance.new("Frame")
+		f.Name = "PropShadow"
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.9) / N)
+		f.Size = UDim2.fromScale(math.min(1.3, sprite.W / ART * 0.8) / N, 0.32 / N)
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BackgroundTransparency = 0.7
+		f.BorderSizePixel = 0
+		f.ZIndex = 10 + math.floor(y * 4) + 1
+		f.Parent = colonistLayer
+		UITheme.corner(f, 999)
+		shadow = f
+	end
+	props[index] = { Label = label, Shadow = shadow, Key = key }
+end
+
+local function syncProps()
+	local size = viewport.AbsoluteSize
+	local px = ZOOMS[zoomIndex]
+	local halfW, halfH = size.X / 2 / px, size.Y / 2 / px
+	local x0 = math.max(0, math.floor(camX - halfW) - PROP_MARGIN)
+	local x1 = math.min(N - 1, math.ceil(camX + halfW) + PROP_MARGIN)
+	-- tall trees reach up from the rows below the screen
+	local y0 = math.max(0, math.floor(camY - halfH) - PROP_MARGIN)
+	local y1 = math.min(N - 1, math.ceil(camY + halfH) + PROP_MARGIN + 2)
+	local r = propRect
+	if x0 ~= r.X0 or y0 ~= r.Y0 or x1 ~= r.X1 or y1 ~= r.Y1 then
+		r.X0, r.Y0, r.X1, r.Y1 = x0, y0, x1, y1
+		for index in props do
+			local x, y = GridMath.fromIndex(index)
+			if x < x0 or x > x1 or y < y0 or y > y1 then
+				dropProp(index)
+			end
+		end
+		for y = y0, y1 do
+			for x = x0, x1 do
+				placeProp(GridMath.toIndex(x, y))
+			end
+		end
+		table.clear(propDirty)
+		return
+	end
+	for index in propDirty do
+		propDirty[index] = nil
+		local x, y = GridMath.fromIndex(index)
+		if x >= x0 and x <= x1 and y >= y0 and y <= y1 then
+			placeProp(index)
+		end
 	end
 end
 
@@ -799,6 +926,7 @@ local function onRender(dt: number)
 		camY += (fy + 0.5 - camY) * math.min(1, dt * 8)
 	end
 	applyCamera()
+	syncProps()
 
 	-- redraw changed tiles (bounded per frame)
 	local budget = 48
@@ -918,6 +1046,7 @@ function PixelMapRenderer.init(parent: Instance)
 	State.TilesChanged:Connect(function(indices: { number })
 		for _, index in indices do
 			markDirty(index)
+			propDirty[index] = true
 		end
 	end)
 	State.ColonistsUpdated:Connect(onColonistsUpdated)

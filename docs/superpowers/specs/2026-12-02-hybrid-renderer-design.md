@@ -26,14 +26,12 @@ renderer (`art/preview/renderer_options.png`, option 1).
 - **Sprites as data.** `tools/make_game_sprites.py` turns `art/props`, `art/creatures`,
   `art/characters/layers` and `art/tools` into `src/client/Controllers/GameSprites.luau`
   using the same palette-plus-rows format as `UserSprites.luau`.
-- **Chunks.** 25×25 tiles per chunk (800×800 px, under the 1024 limit), 4×4 chunks for the
-  100×100 island. A chunk is created when it comes within one chunk of the screen and
-  destroyed when it is more than two chunks away, so at most about 9 exist (≈23 MB worst
-  case instead of 41 MB for all 16).
-- **Ground art for now.** The existing 16 px procedural ground (`PixelArt.composeTile`
-  terrain, tufts, zones, ground items) is drawn at 16 px and doubled to 32 px. The ground
-  then looks chunkier than the sprites on it until the map art pass (REVISIONS #8) draws
-  native 32 px terrain with cliffs, rivers and paths.
+- **Ground stays 16 px per tile for now.** Zoom (`ZOOMS`) is in screen pixels per tile
+  and sprite sizes are given in tiles, so the 32 px art only needs `W / 32` tiles; the
+  ground texture keeps its 16 px per tile (each ground pixel shows twice as big as a
+  sprite pixel) and the existing 2×2 chunks of 800×800 (about 10 MB). Chunk streaming
+  (25×25-tile chunks, only those near the screen) moves to the native 32 px terrain pass
+  (REVISIONS #8), the first time the ground needs 4× the pixels.
 - **Objects leave the chunks.** Resource nodes and buildings are no longer baked into the
   chunk pixels; they become ImageLabels in the same layer as villagers and wolves, with
   ZIndex from their foot y. Only objects within the screen plus a margin have a label.
@@ -49,8 +47,12 @@ renderer (`art/preview/renderer_options.png`, option 1).
 ## Milestones
 
 1. Sprite pipeline: generator and `GameSprites.luau`. No visible change.
-2. Tile 32, chunk streaming, doubled ground, zoom steps and hit tests updated.
-3. Objects layer: props and buildings as culled, y-sorted ImageLabels.
+2+3. Props layer: oak, pine, sapling, boulder, rock pile, berry bush and thicket nodes, plus
+   grass decoration (dry grass, fern, flower bush on about 5% of empty grass), as culled,
+   y-sorted ImageLabels with a soft ground shadow. Mana crystal, clay and reeds keep their
+   old ground art until they get 32 px art. Buildings stay in the ground chunks for now.
+   New wolf sheets (growl when standing, run when hunting or fleeing, walk when leaving,
+   lunge when biting).
 4. New villagers (layers) and wolves (sheets).
 
 ## Not in this work
