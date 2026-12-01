@@ -1,0 +1,39 @@
+{
+  "facing": "right",
+  "anchor": "bottom-center",
+  "flee": "use run, flipped",
+  "anims": {
+    "idle": {
+      "file": "wolf_idle.png",
+      "frameW": 75,
+      "frameH": 46,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 160
+    },
+    "walk": {
+      "file": "wolf_walk.png",
+      "frameW": 75,
+      "frameH": 41,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 120
+    },
+    "run": {
+      "file": "wolf_run.png",
+      "frameW": 79,
+      "frameH": 42,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 80
+    },
+    "lunge": {
+      "file": "wolf_lunge.png",
+      "frameW": 74,
+      "frameH": 50,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 90
+    }
+  }
+}
