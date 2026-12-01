@@ -1,0 +1,65 @@
+# Hybrid Renderer at 32 px Tiles — Design
+
+Date: 2026-12-02
+Status: approved by the owner in conversation (scale A + hybrid), built in milestones
+
+## Intent
+
+The owner's new reference art (props, wolf, layered villagers, tools) is drawn at about
+twice the current scale. They chose a 32 px tile with villagers about 45 px tall, so the
+map looks like their mockups (`art/preview/scale_options.png`, option A), and a hybrid
+renderer (`art/preview/renderer_options.png`, option 1).
+
+## Decisions (owner)
+
+- Tile is 32 px. Villager about 45 px tall, wolf about 52 px long, pine about 81 px tall.
+- Hybrid rendering: the ground is painted into EditableImage chunks, and only chunks near
+  the screen exist. Trees, rocks, bushes, buildings, villagers and wolves are separate
+  ImageLabels on top, sorted by their y so nearer things cover farther ones.
+
+## Builder's calls
+
+- **No upload needed yet.** Each distinct sprite becomes one small EditableImage shared by
+  every ImageLabel that shows it (`UserArt.editableFor` already caches this way for
+  villagers and wolves). Swapping to uploaded image assets later only changes where the
+  image comes from.
+- **Sprites as data.** `tools/make_game_sprites.py` turns `art/props`, `art/creatures`,
+  `art/characters/layers` and `art/tools` into `src/client/Controllers/GameSprites.luau`
+  using the same palette-plus-rows format as `UserSprites.luau`.
+- **Chunks.** 25×25 tiles per chunk (800×800 px, under the 1024 limit), 4×4 chunks for the
+  100×100 island. A chunk is created when it comes within one chunk of the screen and
+  destroyed when it is more than two chunks away, so at most about 9 exist (≈23 MB worst
+  case instead of 41 MB for all 16).
+- **Ground art for now.** The existing 16 px procedural ground (`PixelArt.composeTile`
+  terrain, tufts, zones, ground items) is drawn at 16 px and doubled to 32 px. The ground
+  then looks chunkier than the sprites on it until the map art pass (REVISIONS #8) draws
+  native 32 px terrain with cliffs, rivers and paths.
+- **Objects leave the chunks.** Resource nodes and buildings are no longer baked into the
+  chunk pixels; they become ImageLabels in the same layer as villagers and wolves, with
+  ZIndex from their foot y. Only objects within the screen plus a margin have a label.
+- **Buildings.** Building sprites are still the old 16 px code-drawn ones, shown at 2×
+  until their art is redrawn at the new scale.
+- **Villagers.** A villager's look is composed from layers (body, hair, outfit, head) into
+  one 45 px sprite and cached per combination. The layered parts have no walk frames, so
+  villagers bob one pixel while walking until walk cycles are drawn. Which body, hair and
+  outfit each villager gets is derived from their id until the class system (REVISIONS #10)
+  assigns outfits.
+- **Wolves** use the new 52 px idle, walk, run and lunge sheets.
+
+## Milestones
+
+1. Sprite pipeline: generator and `GameSprites.luau`. No visible change.
+2. Tile 32, chunk streaming, doubled ground, zoom steps and hit tests updated.
+3. Objects layer: props and buildings as culled, y-sorted ImageLabels.
+4. New villagers (layers) and wolves (sheets).
+
+## Not in this work
+
+Native 32 px terrain art, walk cycles for layered villagers, redrawn buildings, uploaded
+image assets, the rogue outfit and the sickle blade (both lost to the reference's fake
+checker background).
+
+## Risk
+
+None of this can be run outside Roblox Studio here; each milestone is checked only with
+`rojo build`. The owner tests in Studio after each milestone.
