@@ -167,6 +167,10 @@ local function bite(colony: Colony, w: Wolf, c: ColonistRuntime)
 	w.State = "Bite"
 	if needs.Health <= 0 and c.State ~= "Downed" then
 		ColonistAIService.knockDown(colony, c)
+	elseif c.State == "Sleeping" then
+		-- a bite wakes a sleeper; on their next think they see the wolf and run for the fire
+		ColonistAIService.abortJob(colony, c)
+		ColonyService.notice(colony, c.Data.Name .. " wakes up to a wolf bite!")
 	end
 end
 

@@ -45,7 +45,10 @@ GameConfig.Wolves = {
 	BigClanSize = 10,
 	Speed = 3.6, -- tiles per second (villagers walk 3.2)
 	SpawnMinDistance = 26, -- tiles from the campfire
-	FireFearRadius = 4, -- tiles around a lit fire wolves won't step into
+	-- Tiles (manhattan) around a lit fire that wolves won't step into or hunt in. Kept small
+	-- so only villagers sitting right at the fire are safe; the starter tents (3-4 tiles out)
+	-- are not, so sleepers can be bitten (docs/REVISIONS.md #7).
+	FireFearRadius = 2,
 	BiteRange = 1.1,
 	BiteDamage = 12,
 	BiteCooldown = 1.6,

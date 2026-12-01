@@ -97,7 +97,13 @@ ColonistAIService.nearHeat = nearHeat
 
 -- The nearest wolf within ThreatRadius, if the villager isn't already safe by a fire.
 local function threatOf(colony: Colony, c: ColonistRuntime): boolean
-	if #colony.Wolves == 0 or nearHeat(colony, tileOf(c)) then
+	-- "safe" means inside the wolves' fear radius, not merely warm (HeatRadius is wider)
+	if #colony.Wolves == 0 or nearHeat(colony, tileOf(c), GameConfig.Wolves.FireFearRadius) then
+		return false
+	end
+	-- asleep in bed or tent: they don't notice wolves until one bites (WolfService.bite wakes them)
+	local job = c.Job
+	if c.State == "Sleeping" and not (job and job.Phase == "ToBed") then
 		return false
 	end
 	local r = GameConfig.Wolves.ThreatRadius
@@ -387,9 +393,11 @@ local function tryDrink(colony: Colony, c: ColonistRuntime): boolean
 end
 
 -- Walk to the nearest fire and stand next to it until warm.
-local function tryWarm(colony: Colony, c: ColonistRuntime): boolean
+-- `radius` defaults to HeatRadius; fleeing passes the smaller wolf fear radius so a villager
+-- standing warm but outside it still walks right up to the fire.
+local function tryWarm(colony: Colony, c: ColonistRuntime, radius: number?): boolean
 	local here = tileOf(c)
-	if nearHeat(colony, here) then
+	if nearHeat(colony, here, radius) then
 		c.Job = { Kind = "Warm", Phase = "AtFire", Target = here }
 		c.State = "Working"
 		c.WorkTotal = 6
@@ -571,7 +579,7 @@ end
 
 -- Run for the fire when a wolf is close.
 local function tryFlee(colony: Colony, c: ColonistRuntime): boolean
-	if tryWarm(colony, c) then
+	if tryWarm(colony, c, GameConfig.Wolves.FireFearRadius) then
 		c.Activity = if c.State == "Moving" then "Running from wolves!" else "Hiding by the fire"
 		return true
 	end
@@ -901,8 +909,10 @@ local function checkInterrupt(colony: Colony, c: ColonistRuntime)
 	if not job then
 		return
 	end
-	-- a wolf nearby beats everything except already heading for the fire
-	if job.Kind ~= "Warm" and threatOf(colony, c) and #heatTiles(colony) > 0 then
+	-- a wolf nearby beats everything except already heading for the fire. Warming in place
+	-- outside the wolves' fear radius is interrupted too, so they move in closer.
+	local headingToFire = job.Kind == "Warm" and job.Phase == "ToFire"
+	if not headingToFire and threatOf(colony, c) and #heatTiles(colony) > 0 then
 		ColonistAIService.abortJob(colony, c)
 		c.ThinkCooldown = 0
 		return
