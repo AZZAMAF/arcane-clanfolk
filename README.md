@@ -11,11 +11,11 @@ drawings arrive. Nothing needs to be uploaded to Roblox.
 
 ## Run it (easiest)
 
-1. Download `ArcaneClanfolk.rbxlx` from this repo.
-2. Double-click it (or File → Open in Roblox Studio).
+1. Download `ArcaneClanfolk.rbxl` from this repo.
+2. Open Roblox Studio, then **File → Open from File...** and pick `ArcaneClanfolk.rbxl`.
 3. Press **Play**.
 
-After changing code, rebuild the file with `python3 tools/build_place.py`.
+After changing code, rebuild the file with `rojo build -o ArcaneClanfolk.rbxl`.
 
 ## Run it with Rojo (live sync while coding)
 
