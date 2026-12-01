@@ -1,0 +1,48 @@
+{
+  "scale": "game scale: tile 32 px, villager about 45 px tall; sheep about 43 px long",
+  "facing": "right",
+  "anchor": "bottom-center",
+  "anims": {
+    "idle": {
+      "file": "sheep_idle.png",
+      "frameW": 43,
+      "frameH": 38,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 170
+    },
+    "graze": {
+      "file": "sheep_graze.png",
+      "frameW": 43,
+      "frameH": 47,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 200
+    },
+    "walk": {
+      "file": "sheep_walk.png",
+      "frameW": 43,
+      "frameH": 35,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 120
+    },
+    "run": {
+      "file": "sheep_run.png",
+      "frameW": 47,
+      "frameH": 36,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 85
+    },
+    "shorn_idle": {
+      "file": "sheep_shorn_idle.png",
+      "frameW": 44,
+      "frameH": 37,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 170
+    }
+  },
+  "shorn": "use shorn_idle after shearing"
+}

@@ -1,0 +1,47 @@
+{
+  "scale": "game scale: tile 32 px, villager about 45 px tall; cow about 57 px long",
+  "facing": "right",
+  "anchor": "bottom-center",
+  "anims": {
+    "idle": {
+      "file": "cow_idle.png",
+      "frameW": 57,
+      "frameH": 47,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 180
+    },
+    "graze": {
+      "file": "cow_graze.png",
+      "frameW": 59,
+      "frameH": 47,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 220
+    },
+    "walk": {
+      "file": "cow_walk.png",
+      "frameW": 60,
+      "frameH": 45,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 130
+    },
+    "run": {
+      "file": "cow_run.png",
+      "frameW": 63,
+      "frameH": 45,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 90
+    },
+    "rest": {
+      "file": "cow_rest.png",
+      "frameW": 72,
+      "frameH": 32,
+      "frames": 5,
+      "cols": 5,
+      "delayMs": 260
+    }
+  }
+}

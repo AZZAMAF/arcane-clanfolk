@@ -46,19 +46,26 @@ def main():
     parts.append("GameSprites.Layers = {\n%s}\n\n" % "".join(
         "\t%s = Layer%s,\n" % (l.capitalize(), l.capitalize()) for l in layers))
 
-    meta = json.load(open(os.path.join(ROOT, "art", "creatures", "wolf.json")))
-    parts.append("GameSprites.Wolf = {\n")
-    for anim, m in meta["anims"].items():
-        sheet = Image.open(os.path.join(ROOT, "art", "creatures", m["file"])).convert("RGBA")
-        parts.append("\t%s = {\n\t\tDelayMs = %d,\n\t\tFrames = {\n" % (anim, m["delayMs"]))
-        for i in range(m["frames"]):
-            col, row = i % m["cols"], i // m["cols"]
-            frame = sheet.crop((col * m["frameW"], row * m["frameH"], (col + 1) * m["frameW"], (row + 1) * m["frameH"]))
-            # lua_sprite emits a keyed entry; inside a list we need the bare table
-            entry = lua_sprite("_", frame).split("= ", 1)[1].rstrip().rstrip(",")
-            parts.append("\t\t\t" + entry.replace("\n", "\n\t\t") + ",\n")
-        parts.append("\t\t},\n\t},\n")
-    parts.append("} :: { [string]: Anim }\n\n")
+    # every creature with a <kind>.json in art/creatures (wolf, cow, sheep, deer, ...)
+    cdir = os.path.join(ROOT, "art", "creatures")
+    kinds = sorted(fn[:-5] for fn in os.listdir(cdir) if fn.endswith(".json"))
+    for kind in kinds:
+        meta = json.load(open(os.path.join(cdir, kind + ".json")))
+        parts.append("local Creature_%s = {\n" % kind)
+        for anim, m in meta["anims"].items():
+            sheet = Image.open(os.path.join(cdir, m["file"])).convert("RGBA")
+            parts.append("\t%s = {\n\t\tDelayMs = %d,\n\t\tFrames = {\n" % (anim, m["delayMs"]))
+            for i in range(m["frames"]):
+                col, row = i % m["cols"], i // m["cols"]
+                frame = sheet.crop((col * m["frameW"], row * m["frameH"], (col + 1) * m["frameW"], (row + 1) * m["frameH"]))
+                # lua_sprite emits a keyed entry; inside a list we need the bare table
+                entry = lua_sprite("_", frame).split("= ", 1)[1].rstrip().rstrip(",")
+                parts.append("\t\t\t" + entry.replace("\n", "\n\t\t") + ",\n")
+            parts.append("\t\t},\n\t},\n")
+        parts.append("} :: { [string]: Anim }\n\n")
+    parts.append("GameSprites.Creatures = {\n%s} :: { [string]: { [string]: Anim } }\n" % "".join(
+        "\t%s = Creature_%s,\n" % (k, k) for k in kinds))
+    parts.append("GameSprites.Wolf = Creature_wolf\n\n")
     parts.append("return GameSprites\n")
     with open(OUT, "w") as f:
         f.write("".join(parts))

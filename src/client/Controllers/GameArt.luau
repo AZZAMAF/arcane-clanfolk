@@ -64,19 +64,31 @@ function GameArt.prop(name: string, mirrored: boolean?): Sprite?
 	return cached("p:" .. name .. (if m then "|m" else ""), GameSprites.Props[name], m)
 end
 
--- Wolf animations: "idle", "walk", "run", "lunge". `frame` counts from 0 and wraps.
-function GameArt.wolfFrame(anim: string, frame: number, mirrored: boolean): Sprite?
-	local a = GameSprites.Wolf[anim]
+-- Creature animations from art/creatures/<kind>.json: wolf (idle, walk, run, lunge), cow
+-- (idle, graze, walk, run, rest), sheep (idle, graze, walk, run, shorn_idle), deer (idle,
+-- graze, alert, walk, run, startle). Sheets face right. `frame` counts from 0 and wraps.
+function GameArt.creatureFrame(kind: string, anim: string, frame: number, mirrored: boolean): Sprite?
+	local c = GameSprites.Creatures[kind]
+	local a = if c then c[anim] else nil
 	if not a then
 		return nil
 	end
 	local i = frame % #a.Frames + 1
-	return cached("w:" .. anim .. i .. (if mirrored then "|m" else ""), a.Frames[i], mirrored)
+	return cached("c:" .. kind .. ":" .. anim .. i .. (if mirrored then "|m" else ""), a.Frames[i], mirrored)
+end
+
+function GameArt.creatureDelay(kind: string, anim: string): number
+	local c = GameSprites.Creatures[kind]
+	local a = if c then c[anim] else nil
+	return if a then a.DelayMs / 1000 else 0.12
+end
+
+function GameArt.wolfFrame(anim: string, frame: number, mirrored: boolean): Sprite?
+	return GameArt.creatureFrame("wolf", anim, frame, mirrored)
 end
 
 function GameArt.wolfDelay(anim: string): number
-	local a = GameSprites.Wolf[anim]
-	return if a then a.DelayMs / 1000 else 0.12
+	return GameArt.creatureDelay("wolf", anim)
 end
 
 -- Villagers: full 32 px drawings per role until the layered parts are redrawn on one
