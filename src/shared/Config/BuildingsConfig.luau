@@ -13,6 +13,7 @@ export type BuildingDef = {
 	Order: number,
 	Sleeps: number?, -- how many colonists can sleep here at once
 	StarterOnly: boolean?, -- part of the starting camp, not in the build menu
+	Drinks: boolean?, -- villagers can drink here
 }
 
 local BuildingsConfig = {
@@ -61,6 +62,17 @@ local BuildingsConfig = {
 		Idea = "SurvivalBasics",
 		Order = 1,
 		Sleeps = 1,
+	},
+	Well = {
+		DisplayName = "Well",
+		Description = "Fresh water by the camp, so thirsty villagers don't walk to the shore.",
+		Cost = { Stone = 8, Wood = 4 },
+		BuildSeconds = 8,
+		MaxHealth = 150,
+		Walkable = false,
+		Idea = "SurvivalBasics",
+		Order = 1.5,
+		Drinks = true,
 	},
 	WoodWall = {
 		DisplayName = "Log Wall",

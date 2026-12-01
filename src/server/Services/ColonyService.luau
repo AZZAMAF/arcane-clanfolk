@@ -26,7 +26,7 @@ local EMPTY = GameConfig.Empty
 export type Carry = { Item: string, Count: number }
 
 export type Job = {
-	Kind: string, -- Gather | Haul | Build | Eat | Sleep | Wander
+	Kind: string, -- Gather | Haul | Build | Eat | Drink | Sleep | Warm | Flee | Wander
 	Phase: string,
 	Key: string?, -- reservation key held while doing the job
 	Target: number, -- tile index the colonist is heading to / working on
@@ -56,6 +56,21 @@ export type ColonistRuntime = {
 
 export type GroundStack = { Item: string, Count: number }
 
+export type Wolf = {
+	Id: string,
+	X: number,
+	Y: number,
+	State: string, -- Hunt | Bite | Flee | Leave
+	Health: number,
+	TargetId: string?,
+	Path: { number }?,
+	PathPos: number,
+	RepathIn: number,
+	BiteIn: number,
+	FleeUntil: number,
+	HomeIndex: number, -- shore tile it came from and runs back to
+}
+
 type Pending = {
 	Resources: { Types.TileChange },
 	Zones: { Types.TileChange },
@@ -81,6 +96,8 @@ export type Colony = {
 	Unreachable: { [string]: number },
 	Pending: Pending,
 	StockpileCache: { number }?,
+	Wolves: { Wolf },
+	WolvesDirty: boolean, -- send the wolf list once more after the last one leaves
 	ClientReady: boolean,
 	RequestTokens: number,
 	TokenTime: number,
@@ -125,7 +142,7 @@ local function makeColonist(id: string, rng: Random, x: number, y: number, used:
 			Arcana = rng:NextInteger(0, 3),
 		},
 		Priorities = priorities,
-		Needs = { Hunger = rng:NextInteger(70, 95), Warmth = 100, Sleep = rng:NextInteger(65, 95), Mana = 0 },
+		Needs = { Hunger = rng:NextInteger(70, 95), Warmth = 100, Sleep = rng:NextInteger(65, 95), Mana = 0, Thirst = rng:NextInteger(75, 95), Health = 100 },
 		Traits = { TRAITS[rng:NextInteger(1, #TRAITS)] },
 		Age = rng:NextInteger(18, 42),
 		Outfit = outfit,
@@ -196,7 +213,54 @@ function ColonyService.makeDefaultSave(userId: number, displayName: string): Typ
 		GroundItems = {},
 		GatheredTotals = {},
 		NextId = GameConfig.StartingColonists + #buildings + 1,
+		Day = 1,
+		Clock = GameConfig.DayNight.StartClock,
 	}
+end
+
+-- Where the camp is: the first campfire, else the map centre.
+function ColonyService.campCenter(colony: any): number
+	for _, b in colony.Buildings do
+		if b.Type == "Campfire" then
+			return GridMath.toIndex(b.GridX, b.GridY)
+		end
+	end
+	return GridMath.toIndex(N // 2, N // 2)
+end
+
+-- Starter work (GameConfig.AutoZones): when fewer than RefillBelow nodes of a kind are
+-- marked, mark the nearest ones around the camp so villagers always have something to do.
+function ColonyService.ensureStarterZones(colony: any)
+	local cfg = GameConfig.AutoZones
+	if not cfg.Enabled then
+		return
+	end
+	local marked: { [string]: number } = {}
+	local free: { [string]: { number } } = {}
+	local center = ColonyService.campCenter(colony)
+	for i = 1, NN do
+		local node = ItemsConfig.ResourceNodes[colony.Resources[i]]
+		if node and cfg.Targets[node.Zone] then
+			if colony.Zones[i] == GameConfig.ZoneKinds[node.Zone].Code then
+				marked[node.Zone] = (marked[node.Zone] or 0) + 1
+			elseif colony.Zones[i] == EMPTY and GridMath.manhattan(center, i) <= cfg.Radius then
+				free[node.Zone] = free[node.Zone] or {}
+				table.insert(free[node.Zone], i)
+			end
+		end
+	end
+	for kind, target in cfg.Targets do
+		local have = marked[kind] or 0
+		local list = free[kind]
+		if have < cfg.RefillBelow and list then
+			table.sort(list, function(a, b)
+				return GridMath.manhattan(center, a) < GridMath.manhattan(center, b)
+			end)
+			for k = 1, math.min(target - have, #list) do
+				ColonyService.setZone(colony, list[k], GameConfig.ZoneKinds[kind].Code)
+			end
+		end
+	end
 end
 
 -- Helpers -------------------------------------------------------------------------
@@ -609,6 +673,14 @@ local function groundList(colony: Colony, includeCarried: boolean): { Types.Grou
 	return list
 end
 
+function ColonyService.wolfViews(colony: Colony): { Types.WolfView }
+	local list = {}
+	for _, w in colony.Wolves do
+		table.insert(list, { Id = w.Id, X = w.X, Y = w.Y, State = w.State })
+	end
+	return list
+end
+
 local function buildingList(colony: Colony): { Types.TileObjectData }
 	local list = {}
 	for _, b in colony.Buildings do
@@ -638,6 +710,9 @@ function ColonyService.getSnapshot(colony: Colony): Types.ColonySnapshot
 		GatheredTotals = save.GatheredTotals,
 		UnlockedIdeas = save.UnlockedIdeas,
 		Colonists = views,
+		Wolves = ColonyService.wolfViews(colony),
+		Day = save.Day or 1,
+		Clock = save.Clock or 0,
 	}
 end
 
@@ -652,7 +727,7 @@ function ColonyService.flush(colony: Colony)
 	for _, c in colony.Colonists do
 		table.insert(views, colonistView(c))
 	end
-	local delta: Types.ColonyDelta = { Colonists = views }
+	local delta: Types.ColonyDelta = { Colonists = views, Day = colony.Save.Day, Clock = colony.Save.Clock }
 	if #pending.Resources > 0 then
 		delta.Resources = pending.Resources
 	end
@@ -683,6 +758,10 @@ function ColonyService.flush(colony: Colony)
 	end
 	if #pending.Notices > 0 then
 		delta.Notices = pending.Notices
+	end
+	if #colony.Wolves > 0 or colony.WolvesDirty then
+		delta.Wolves = ColonyService.wolfViews(colony)
+		colony.WolvesDirty = false
 	end
 	Net.event("ColonyDelta"):FireClient(colony.Player, delta)
 end
@@ -719,6 +798,8 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 		Unreachable = {},
 		Pending = newPending(),
 		StockpileCache = nil,
+		Wolves = {},
+		WolvesDirty = false,
 		ClientReady = false,
 		RequestTokens = 40,
 		TokenTime = os.clock(),
@@ -738,6 +819,9 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 		table.insert(colony.Colonists, newRuntime(data))
 	end
 	colony.Pending = newPending()
+	save.Day = save.Day or 1
+	save.Clock = save.Clock or GameConfig.DayNight.StartClock
+	ColonyService.ensureStarterZones(colony)
 	ColonyService.checkIdeas(colony)
 	return colony
 end

@@ -96,7 +96,9 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 		for _, skill in GameConfig.SkillNames do
 			colonist.Skills[skill] = colonist.Skills[skill] or 1
 		end
-		colonist.Needs = colonist.Needs or { Hunger = 80, Warmth = 100, Sleep = 80, Mana = 0 }
+		colonist.Needs = colonist.Needs or { Hunger = 80, Warmth = 100, Sleep = 80, Mana = 0, Thirst = 90, Health = 100 }
+		colonist.Needs.Thirst = colonist.Needs.Thirst or 90 -- saves from before Thirst existed
+		colonist.Needs.Health = colonist.Needs.Health or 100
 		colonist.Traits = colonist.Traits or {}
 		colonist.Age = colonist.Age or 20
 		colonist.MageClass = colonist.MageClass or "None"

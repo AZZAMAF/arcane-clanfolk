@@ -91,7 +91,7 @@ Config.Ideas = {
 		DisplayName = "Survival Basics",
 		Description = "Every clan knows how to sleep warm and build a fence.",
 		Requirements = {},
-		Unlocks = { "Bed", "WoodWall" },
+		Unlocks = { "Bed", "Well", "WoodWall" },
 		Order = 1,
 	},
 	Woodworking = {

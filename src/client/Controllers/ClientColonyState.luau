@@ -34,6 +34,10 @@ State.UnlockedIdeas = {} :: { [string]: boolean }
 State.Colonists = {} :: { [string]: Types.ColonistView }
 State.ColonistOrder = {} :: { string }
 State.SelectedColonist = nil :: string?
+State.Wolves = {} :: { Types.WolfView }
+State.Day = 1
+State.Clock = 0 -- time of day from the server, 0 (dawn) to 1
+State.ClockAt = 0 -- os.clock() when Clock arrived, for smooth interpolation
 
 State.TilesChanged = Signal.new() -- ({ number }) tile indices to redraw
 State.ColonistsUpdated = Signal.new() -- ()
@@ -87,6 +91,9 @@ end
 
 function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	State.ColonyName = snapshot.ColonyName
+	State.Day = snapshot.Day or 1
+	State.Clock = snapshot.Clock or 0
+	State.ClockAt = os.clock()
 	splitInto(State.Terrain, snapshot.Terrain)
 	splitInto(State.Resources, snapshot.Resources)
 	splitInto(State.Zones, snapshot.Zones)
@@ -104,10 +111,18 @@ function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	State.UnlockedIdeas = snapshot.UnlockedIdeas
 	State.Colonists = {}
 	applyColonists(snapshot.Colonists)
+	State.Wolves = snapshot.Wolves or {}
 	State.Loaded = true
 end
 
 function State.applyDelta(delta: Types.ColonyDelta)
+	if delta.Clock then
+		State.Clock = delta.Clock
+		State.ClockAt = os.clock()
+	end
+	if delta.Day then
+		State.Day = delta.Day
+	end
 	if not State.Loaded then
 		return
 	end
@@ -171,6 +186,9 @@ function State.applyDelta(delta: Types.ColonyDelta)
 		for _, text in delta.Notices do
 			State.Notice:Fire(text)
 		end
+	end
+	if delta.Wolves then
+		State.Wolves = delta.Wolves
 	end
 	if delta.Colonists then
 		applyColonists(delta.Colonists)

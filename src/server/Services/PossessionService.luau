@@ -14,6 +14,7 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local ColonyService = require(script.Parent.ColonyService)
 local ColonistAIService = require(script.Parent.ColonistAIService)
+local WolfService = require(script.Parent.WolfService)
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -97,6 +98,10 @@ local function onMove(player: Player, x: any, y: any)
 	if not c then
 		return
 	end
+	if c.State == "Downed" then
+		correct(colony, c) -- can't walk while down
+		return
+	end
 	local now = os.clock()
 	local dt = math.min(now - c.LastMoveTime, 0.6)
 	if dt < 0.03 then
@@ -133,7 +138,7 @@ local function onInteract(player: Player, tx: any, ty: any)
 		return
 	end
 	local c = possessedBy(colony, player.UserId)
-	if not c then
+	if not c or c.State == "Downed" then
 		return
 	end
 	local now = os.clock()
@@ -141,6 +146,11 @@ local function onInteract(player: Player, tx: any, ty: any)
 		return
 	end
 	c.LastInteract = now
+
+	-- A wolf next to you comes first: swing at it.
+	if WolfService.hitNear(colony, c.X, c.Y, POSSESS.WolfDamage) then
+		return
+	end
 
 	local gx, gy = math.floor(tx), math.floor(ty)
 	if not GridMath.inBounds(gx, gy) then
@@ -151,6 +161,15 @@ local function onInteract(player: Player, tx: any, ty: any)
 		return
 	end
 	local index = GridMath.toIndex(gx, gy)
+
+	-- Drink from the water or a well.
+	local building = colony.BuildingAt[index]
+	local isWell = building ~= nil and not ColonyService.isBlueprint(building) and building.Type == "Well"
+	if colony.Terrain[index] == "W" or isWell then
+		c.Data.Needs.Thirst = 100
+		ColonyService.notice(colony, c.Data.Name .. " drinks deeply.")
+		return
+	end
 
 	-- Pick up a ground stack first.
 	local stack = colony.Ground[index]

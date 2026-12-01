@@ -784,7 +784,131 @@ local function chest(): Sprite
 	end)
 end
 
+local WATER_TONES = { rgb(40, 84, 150), rgb(58, 116, 186), rgb(96, 156, 214), rgb(170, 214, 240) }
+
+local function well(): Sprite
+	return cached("Well", function()
+		local s = newSprite(16, 22)
+		-- stone ring with dark water inside
+		fillEllipse(s, 8, 15, 7, 5, function(x, y, nx, ny)
+			if nx * nx + ny * ny > 0.45 then
+				return pick(STONE, clamp01(light(nx, ny) + (hash(x // 2, y, 61) - 0.5) * 0.35))
+			end
+			return if ny < -0.1 then WATER_TONES[1] else WATER_TONES[2]
+		end)
+		put(s, 9, 15, WATER_TONES[4]) -- glint
+		-- two posts and a little roof
+		fillRect(s, 2, 4, 1, 10, WOOD[2])
+		fillRect(s, 13, 4, 1, 10, WOOD[1])
+		fillRect(s, 1, 2, 14, 2, WOOD[3])
+		fillRect(s, 1, 2, 14, 1, WOOD[4])
+		fillRect(s, 3, 6, 10, 1, WOOD[1]) -- crank bar
+		fillRect(s, 7, 7, 1, 5, rgb(120, 110, 96)) -- rope
+		fillRect(s, 6, 11, 3, 2, WOOD[2]) -- bucket
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 19, 7.5, 1.6 }
+		return s
+	end)
+end
+
+-- Grey wolf seen from the side, facing right (mirror it to face left). Placeholder until
+-- the art pass in docs/REVISIONS.md #1.
+local FUR = { rgb(74, 74, 82), rgb(108, 108, 116), rgb(146, 146, 152), rgb(190, 188, 186) }
+local function wolfSprite(frame: number): Sprite
+	return cached("Wolf" .. frame, function()
+		local s = newSprite(20, 13)
+		-- body: light on the back, darker belly
+		fillEllipse(s, 9, 6.5, 6.5, 3, function(_x, _y, _nx, ny)
+			return if ny < -0.3 then FUR[3] elseif ny < 0.4 then FUR[2] else FUR[1]
+		end)
+		-- head and snout
+		fillEllipse(s, 15.5, 4.5, 2.6, 2.2, function(_x, _y, _nx, ny)
+			return if ny < 0 then FUR[3] else FUR[2]
+		end)
+		fillRect(s, 17, 5, 2, 1, FUR[2])
+		put(s, 19, 5, OUTLINE) -- nose
+		put(s, 15, 1, FUR[2]) -- ears
+		put(s, 16, 1, FUR[1])
+		put(s, 14, 2, FUR[2])
+		put(s, 16, 4, rgb(240, 200, 80)) -- eye
+		fillRect(s, 16, 6, 2, 1, FUR[4]) -- pale jaw
+		-- tail
+		for i, p in { { 2, 5 }, { 1, 4 }, { 0, 4 }, { 1, 5 } } do
+			put(s, p[1], p[2], if i == 3 then FUR[4] else FUR[2])
+		end
+		-- legs: two poses for a trot
+		local legs = if frame == 1 then { 5, 7, 11, 13 } else { 4, 8, 10, 14 }
+		for k, lx in legs do
+			local c = if k % 2 == 0 then FUR[1] else FUR[2]
+			fillRect(s, lx, 9, 1, 3, c)
+		end
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 10, 12, 8, 1.2 }
+		return s
+	end)
+end
+
+function PixelArt.wolfSprite(frame: number, mirrored: boolean): Sprite
+	local base = wolfSprite(frame)
+	if not mirrored then
+		return base
+	end
+	return cached("WolfM" .. frame, function()
+		local s = newSprite(base.W, base.H)
+		for y = 0, base.H - 1 do
+			for x = 0, base.W - 1 do
+				local from = (y * base.W + x) * 4
+				local to = (y * base.W + (base.W - 1 - x)) * 4
+				buffer.writeu32(s.Buf, to, buffer.readu32(base.Buf, from))
+			end
+		end
+		return s
+	end)
+end
+
+-- 9x9 icons shown above a villager when a need runs low.
+local NEED_ICONS: { [string]: { string } } = {
+	-- . = clear, o = outline, a/b/c = light to dark
+	Thirst = { "....o....", "...oao...", "..oaabo..", "..oabbo..", ".oaabbbo.", ".oabbbco.", ".oabbcco.", "..obcco..", "...ooo..." },
+	Hunger = { ".....oo..", "....oao..", "..oooo...", ".oaabbo..", "oaabbbco.", "oabbbcco.", "oabbcco..", ".occco...", "..ooo...." },
+	Sleep = { "..ooo....", ".oaao....", "oaao.....", "oao......", "oao...oo.", "oaao.oao.", ".oaaoaao.", "..oaaaao.", "...oooo.." },
+	Warmth = { "....o....", ".o.oao.o.", "..oaaao..", ".oaabaao.", "oaabcbaao", ".oaabaao.", "..oaaao..", ".o.oao.o.", "....o...." },
+	Health = { ".oo...oo.", "oaao.oabo", "oaaaoabbo", "oaaabbbco", ".oabbbco.", "..obbco..", "...oco...", "....o....", "........." },
+}
+local NEED_TONES: { [string]: { RGB } } = {
+	Thirst = { rgb(170, 214, 240), rgb(80, 150, 220), rgb(40, 84, 150) },
+	Hunger = { rgb(236, 120, 110), rgb(196, 52, 60), rgb(130, 30, 44) },
+	Sleep = { rgb(230, 226, 170), rgb(200, 190, 110), rgb(150, 140, 70) },
+	Warmth = { rgb(220, 240, 255), rgb(150, 200, 240), rgb(90, 140, 200) },
+	Health = { rgb(250, 140, 140), rgb(214, 60, 70), rgb(140, 30, 44) },
+}
+function PixelArt.needIcon(kind: string): Sprite?
+	local rows = NEED_ICONS[kind]
+	if not rows then
+		return nil
+	end
+	return cached("Need" .. kind, function()
+		local s = newSprite(9, 9)
+		local tones = NEED_TONES[kind]
+		for y, row in rows do
+			for x = 1, #row do
+				local ch = string.sub(row, x, x)
+				local c = if ch == "o" then OUTLINE
+					elseif ch == "a" then tones[1]
+					elseif ch == "b" then tones[2]
+					elseif ch == "c" then tones[3]
+					else nil
+				if c then
+					put(s, x - 1, y - 1, c)
+				end
+			end
+		end
+		return s
+	end)
+end
+
 local BUILDING_SPRITES: { [string]: () -> Sprite } = {
+	Well = well,
 	Tent = tent,
 	Campfire = campfire,
 	Chest = chest,

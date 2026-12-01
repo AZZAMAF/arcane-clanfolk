@@ -68,6 +68,7 @@ local rows: { [string]: Row } = {}
 -- card widgets
 local cardPortrait: ImageLabel
 local cardName: TextLabel
+local cardActivity: TextLabel
 local cardBars: { [string]: (number) -> () } = {}
 local cardSkills: { [string]: TextLabel } = {}
 local cardTraits: Frame
@@ -266,11 +267,14 @@ local function refreshCard()
 		return
 	end
 	cardName.Text = view.Name
+	cardActivity.Text = if view.State == "Downed" then '<font color="#c8463c">Downed - recovering</font>' else view.Activity
 	showPortrait(cardPortrait, view, false)
 	cardBars.Hunger(view.Needs.Hunger)
 	cardBars.Warmth(view.Needs.Warmth)
 	cardBars.Sleep(view.Needs.Sleep)
 	cardBars.Mana(view.Needs.Mana)
+	cardBars.Thirst(view.Needs.Thirst or 100)
+	cardBars.Health(view.Needs.Health or 100)
 	for skill, label in cardSkills do
 		label.Text = tostring(math.floor(view.Skills[skill] or 0))
 	end
@@ -468,40 +472,60 @@ local function buildCard(gui: ScreenGui)
 
 	cardName = UITheme.label("", 22, inner)
 	cardName.Position = UDim2.fromOffset(138, 8)
-	cardName.Size = UDim2.new(1, -146, 0, 26)
+	cardName.Size = UDim2.new(1, -180, 0, 26)
 
-	-- needs: icon + bar (hunger, warmth, sleep, mana)
+	-- what they're doing right now (docs/REVISIONS.md #4)
+	cardActivity = UITheme.label("", 16, inner)
+	cardActivity.Position = UDim2.fromOffset(138, 32)
+	cardActivity.Size = UDim2.new(1, -146, 0, 18)
+	cardActivity.TextColor3 = UITheme.InkSoft
+	cardActivity.TextTruncate = Enum.TextTruncate.AtEnd
+	cardActivity.RichText = true
+
+	-- closing the card only deselects; a villager being played keeps playing
+	local close = UITheme.button("X", inner)
+	close.AnchorPoint = Vector2.new(1, 0)
+	close.Position = UDim2.new(1, -6, 0, 4)
+	close.Size = UDim2.fromOffset(28, 26)
+	close.ZIndex = 5
+	close.MouseButton1Click:Connect(function()
+		State.select(nil)
+	end)
+
+	-- needs: icon + bar. Health first, then what a villager looks after themselves.
 	local needs = {
+		{ Key = "Health", NeedIcon = "Health", Color = Color3.fromRGB(214, 60, 70) },
 		{ Key = "Hunger", Icon = "raw_meat", Color = Color3.fromRGB(232, 140, 60) },
-		{ Key = "Warmth", Sprite = "Campfire", Color = Color3.fromRGB(226, 90, 60) },
+		{ Key = "Thirst", NeedIcon = "Thirst", Color = Color3.fromRGB(70, 140, 220) },
 		{ Key = "Sleep", Glyph = "z", Color = Color3.fromRGB(120, 100, 200) },
+		{ Key = "Warmth", Sprite = "Campfire", Color = Color3.fromRGB(226, 90, 60) },
 		{ Key = "Mana", Icon = "mana_crystal", Color = Color3.fromRGB(80, 200, 230) },
-	} :: { { Key: string, Icon: string?, Sprite: string?, Glyph: string?, Color: Color3 } }
+	} :: { { Key: string, Icon: string?, Sprite: string?, NeedIcon: string?, Glyph: string?, Color: Color3 } }
 	for i, need in needs do
-		local y = 40 + (i - 1) * 27
+		local y = 54 + (i - 1) * 17
 		if need.Icon then
-			iconInto(inner, need.Icon, UDim2.fromOffset(22, 22), UDim2.fromOffset(138, y), need.Color)
-		elseif need.Sprite then
+			iconInto(inner, need.Icon, UDim2.fromOffset(16, 16), UDim2.fromOffset(140, y), need.Color)
+		elseif need.Sprite or need.NeedIcon then
 			local img = Instance.new("ImageLabel")
 			img.BackgroundTransparency = 1
-			img.Position = UDim2.fromOffset(138, y)
-			img.Size = UDim2.fromOffset(22, 22)
+			img.Position = UDim2.fromOffset(140, y)
+			img.Size = UDim2.fromOffset(16, 16)
 			img.ScaleType = Enum.ScaleType.Fit
 			img.Parent = inner
-			local sprite = PixelArt.buildingSprite(need.Sprite)
+			local sprite = if need.NeedIcon then PixelArt.needIcon(need.NeedIcon) else PixelArt.buildingSprite(need.Sprite :: string)
 			if not (sprite and UserArt.apply(img, sprite :: any)) then
 				img.BackgroundTransparency = 0
 				img.BackgroundColor3 = need.Color
 			end
 		else
 			local g = UITheme.label(need.Glyph or "", 16, inner, UITheme.Font)
-			g.Position = UDim2.fromOffset(140, y)
-			g.Size = UDim2.fromOffset(20, 22)
+			g.Position = UDim2.fromOffset(140, y - 2)
+			g.Size = UDim2.fromOffset(16, 18)
 			g.TextColor3 = need.Color
 		end
 		local bar, set = UITheme.bar(inner, need.Color)
-		bar.Position = UDim2.fromOffset(166, y + 5)
-		bar.Size = UDim2.new(1, -176, 0, 14)
+		bar.Position = UDim2.fromOffset(162, y + 3)
+		bar.Size = UDim2.new(1, -172, 0, 10)
 		cardBars[need.Key] = set
 	end
 

@@ -16,9 +16,14 @@ local ZoneAndBuildController = require(Controllers:WaitForChild("ZoneAndBuildCon
 local ColonistUIController = require(Controllers:WaitForChild("ColonistUIController"))
 local PossessionController = require(Controllers:WaitForChild("PossessionController"))
 local HUDController = require(Controllers:WaitForChild("HUDController"))
+local LoadingScreen = require(Controllers:WaitForChild("LoadingScreen"))
+local Tooltip = require(Controllers:WaitForChild("Tooltip"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+
+LoadingScreen.show(playerGui)
+LoadingScreen.setProgress(0.03, "Waking the clan...")
 
 for _, coreGui in { Enum.CoreGuiType.Backpack, Enum.CoreGuiType.Health, Enum.CoreGuiType.EmotesMenu } do
 	pcall(function()
@@ -46,11 +51,14 @@ while snapshot == nil do
 	end
 end
 State.applySnapshot(snapshot)
+LoadingScreen.setProgress(0.1, "Unrolling the map...")
 
+Tooltip.init(playerGui)
 PixelMapRenderer.init(playerGui)
 ZoneAndBuildController.init(playerGui)
 ColonistUIController.init(playerGui)
 PossessionController.init(playerGui)
 HUDController.init(playerGui)
+task.spawn(LoadingScreen.finish)
 
 ColonistUIController.onPossessRequest(PossessionController.possess)

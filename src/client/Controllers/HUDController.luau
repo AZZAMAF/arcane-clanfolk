@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ConfigFolder = Shared:WaitForChild("Config")
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local State = require(script.Parent.ClientColonyState)
@@ -212,11 +213,29 @@ function HUDController.init(parent: Instance)
 		return inner
 	end
 	local nameChip = chip(1, 230)
-	local name = UITheme.label(State.ColonyName, 12, nameChip, UITheme.Font)
-	name.Position = UDim2.fromOffset(8, 0)
-	name.Size = UDim2.new(1, -16, 1, 0)
-	name.TextColor3 = UITheme.Parchment
+	local name = UITheme.label(State.ColonyName, 10, nameChip, UITheme.Font)
+	name.Position = UDim2.fromOffset(8, 4)
+	name.Size = UDim2.new(1, -16, 0.5, -2)
+	name.TextColor3 = UITheme.ParchmentDark
 	name.TextTruncate = Enum.TextTruncate.AtEnd
+	-- day counter + time of day; turns blue at night
+	local dayLabel = UITheme.label("Day 1 - Morning", 12, nameChip, UITheme.Font)
+	dayLabel.Position = UDim2.new(0, 8, 0.5, 0)
+	dayLabel.Size = UDim2.new(1, -16, 0.5, -4)
+	dayLabel.TextColor3 = UITheme.Accent
+	task.spawn(function()
+		local dn = GameConfig.DayNight
+		while dayLabel.Parent do
+			local t = (State.Clock + (os.clock() - State.ClockAt) / dn.DayLength) % 1
+			local part = if t >= dn.NightStart then "Night"
+				elseif t >= dn.NightStart - 0.1 then "Evening"
+				elseif t >= 0.35 then "Afternoon"
+				else "Morning"
+			dayLabel.Text = "Day " .. tostring(State.Day) .. " - " .. part
+			dayLabel.TextColor3 = if part == "Night" then Color3.fromRGB(150, 170, 255) else UITheme.Accent
+			task.wait(1)
+		end
+	end)
 
 	local counters = chip(2, 86 * #TOP_COUNTERS)
 	local counterLayout = Instance.new("UIListLayout")

@@ -6,7 +6,7 @@ export type MageClass = "None" | "Pyromancer" | "Cryomancer" | "Geomancer" | "Bi
 
 export type Relationship = { Familiarity: number, Affinity: number, Status: string }
 
-export type Needs = { Hunger: number, Warmth: number, Sleep: number, Mana: number }
+export type Needs = { Hunger: number, Warmth: number, Sleep: number, Mana: number, Thirst: number, Health: number }
 
 export type ColonistData = {
 	Id: string,
@@ -62,6 +62,8 @@ export type ColonySaveData = {
 	GroundItems: { GroundItemData },
 	GatheredTotals: { [string]: number }, -- lifetime totals that drive Idea unlocks
 	NextId: number,
+	Day: number?, -- in-game day, starts at 1
+	Clock: number?, -- time of day, 0 (dawn) to 1
 }
 
 -- Network payloads ---------------------------------------------------------------
@@ -71,7 +73,7 @@ export type ColonistView = {
 	Name: string,
 	X: number,
 	Y: number,
-	State: string, -- Idle | Moving | Working | Sleeping | Possessed
+	State: string, -- Idle | Moving | Working | Sleeping | Downed | Possessed
 	Activity: string,
 	CarryItem: string?,
 	CarryCount: number,
@@ -86,6 +88,8 @@ export type ColonistView = {
 	PossessedBy: number?, -- UserId while in Play mode
 	Progress: number, -- 0..1 progress of the current work, for the little work bar
 }
+
+export type WolfView = { Id: string, X: number, Y: number, State: string } -- State: Hunt | Bite | Flee | Leave
 
 export type TileChange = { Index: number, Code: string }
 
@@ -103,6 +107,9 @@ export type ColonySnapshot = {
 	GatheredTotals: { [string]: number },
 	UnlockedIdeas: { [string]: boolean },
 	Colonists: { ColonistView },
+	Wolves: { WolfView },
+	Day: number,
+	Clock: number,
 }
 
 export type ColonyDelta = {
@@ -115,6 +122,9 @@ export type ColonyDelta = {
 	GatheredTotals: { [string]: number }?,
 	Ideas: { string }?, -- newly unlocked idea ids
 	Notices: { string }?,
+	Wolves: { WolfView }?, -- sent every tick while wolves are out, and once empty when they leave
+	Day: number?,
+	Clock: number?,
 }
 
 return {}
