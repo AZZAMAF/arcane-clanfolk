@@ -24,7 +24,7 @@ function keepBiggest(b) {
   return o;
 }
 const ROWS = { idle: [0, 6], walk: [6, 12], run: [12, 18], lunge: [18, 24], retreat: [24, 32] };
-const GRID = 5.7; // reference px per art pixel (measured)
+const GRID = +(process.env.WOLFGRID || 5.7); // reference px per art pixel; 8.2 gives the 52 px game-scale wolf
 // one cell per row: same size for every frame so they line up; place each frame at its
 // offset inside its sheet column and stand it on the row's baseline
 const cells = {};
