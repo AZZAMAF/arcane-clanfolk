@@ -30,7 +30,7 @@ GameConfig.Needs = {
 
 -- Columns of the Job Priority Matrix, left to right. When two jobs share the same
 -- priority number the one further left wins.
-GameConfig.JobTypes = { "Build", "Gather", "Haul", "Craft", "Farm", "Guard" }
+GameConfig.JobTypes = { "Gather", "Craft", "Farm", "Build", "Haul", "Guard" } -- order from the user's UI mockup
 -- Jobs with live work orders in this build. The rest are stored and shown, and get
 -- work orders in later milestones.
 GameConfig.ActiveJobs = { Build = true, Gather = true, Haul = true } :: { [string]: boolean }

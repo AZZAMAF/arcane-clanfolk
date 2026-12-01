@@ -1,7 +1,8 @@
 --!strict
--- Top bar (clan name + stockpile counts), Ideas panel with unlock progress, and toast
--- messages for new Ideas and server notices. Season/temperature and trade/vote modals
--- join this bar in later milestones.
+-- HUD laid out after the user's UI mockup: top bar (clan name + key resource counters
+-- with the user's icons), bottom hotbar of stockpiled items, "New Idea" cards in the
+-- top-right corner, and the Ideas panel. Season/day and temperature join the top bar
+-- when seasons arrive (Milestone 3).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -14,16 +15,20 @@ local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
+local UserArt = require(script.Parent.UserArt)
 local ColonistUIController = require(script.Parent.ColonistUIController)
 
 local HUDController = {}
 
-local resourceRow: Frame
+local hotbar: Frame
 local ideasPanel: Frame
 local ideasList: ScrollingFrame
 local toastHolder: Frame
 
-local ALWAYS_SHOWN = { Wood = true, Stone = true, Berries = true }
+-- Counters always shown in the top bar, in this order (mockup: wood, stone, clay,
+-- berries, mana crystal).
+local TOP_COUNTERS = { "Wood", "Stone", "Clay", "Berries", "ManaCrystal" }
+local HOTBAR_SLOTS = 8
 
 local function sortedItems(): { string }
 	local ids = {}
@@ -36,43 +41,67 @@ local function sortedItems(): { string }
 	return ids
 end
 
+local function itemIcon(id: string, size: UDim2, parent: Instance): GuiObject
+	local def = ItemsConfig.Items[id]
+	local icon = UserArt.iconLabel(if def and def.Icon then def.Icon else "", size, if def then def.Color else nil)
+	icon.Parent = parent
+	return icon
+end
+
+local counterLabels: { [string]: TextLabel } = {}
+
 local function refreshResources()
-	for _, child in resourceRow:GetChildren() do
+	for _, id in TOP_COUNTERS do
+		local label = counterLabels[id]
+		if label then
+			label.Text = tostring(State.Stockpile[id] or 0)
+		end
+	end
+	-- hotbar: everything in the stockpile, by item order
+	for _, child in hotbar:GetChildren() do
 		if child:IsA("Frame") then
 			child:Destroy()
 		end
 	end
-	for i, id in sortedItems() do
+	local shown = 0
+	local items = sortedItems()
+	for _, id in items do
 		local count = State.Stockpile[id] or 0
-		if count > 0 or ALWAYS_SHOWN[id] then
-			local def = ItemsConfig.Items[id]
-			local chip = Instance.new("Frame")
-			chip.Name = id
-			chip.LayoutOrder = i
-			chip.BackgroundColor3 = UITheme.Parchment
-			chip.BorderSizePixel = 0
-			chip.AutomaticSize = Enum.AutomaticSize.X
-			chip.Size = UDim2.fromOffset(0, 30)
-			chip.Parent = resourceRow
-			UITheme.corner(chip, 6)
-			UITheme.stroke(chip, UITheme.WoodDark, 2)
-			UITheme.padding(chip, 4)
-			local layout = Instance.new("UIListLayout")
-			layout.FillDirection = Enum.FillDirection.Horizontal
-			layout.VerticalAlignment = Enum.VerticalAlignment.Center
-			layout.Padding = UDim.new(0, 6)
-			layout.Parent = chip
-			local icon = Instance.new("Frame")
-			icon.Size = UDim2.fromOffset(14, 14)
-			icon.BackgroundColor3 = def.Color
-			icon.BorderSizePixel = 0
-			icon.Parent = chip
-			UITheme.corner(icon, 3)
-			UITheme.stroke(icon, UITheme.WoodDark, 1)
-			local label = UITheme.label(string.format("%s %d", def.DisplayName, count), 16, chip)
-			label.AutomaticSize = Enum.AutomaticSize.X
-			label.Size = UDim2.fromOffset(0, 20)
+		if count > 0 and shown < HOTBAR_SLOTS then
+			shown += 1
+			local slot = Instance.new("Frame")
+			slot.Name = id
+			slot.LayoutOrder = shown
+			slot.Size = UDim2.fromOffset(60, 60)
+			slot.BackgroundColor3 = UITheme.Parchment
+			slot.BorderSizePixel = 0
+			slot.Parent = hotbar
+			UITheme.corner(slot, 6)
+			UITheme.stroke(slot, UITheme.WoodDark, 2)
+			local icon = itemIcon(id, UDim2.fromScale(0.78, 0.78), slot)
+			icon.AnchorPoint = Vector2.new(0.5, 0.5)
+			icon.Position = UDim2.fromScale(0.5, 0.45)
+			local n = UITheme.label(tostring(count), 14, slot, UITheme.Font)
+			n.AnchorPoint = Vector2.new(1, 1)
+			n.Position = UDim2.new(1, -3, 1, -2)
+			n.Size = UDim2.fromOffset(50, 14)
+			n.TextXAlignment = Enum.TextXAlignment.Right
+			n.TextColor3 = UITheme.Parchment
+			n.TextStrokeTransparency = 0.2
+			n.ZIndex = 3
 		end
+	end
+	-- empty slots keep the bar's shape
+	for i = shown + 1, HOTBAR_SLOTS do
+		local slot = Instance.new("Frame")
+		slot.Name = "Empty"
+		slot.LayoutOrder = i
+		slot.Size = UDim2.fromOffset(60, 60)
+		slot.BackgroundColor3 = UITheme.ParchmentDark
+		slot.BorderSizePixel = 0
+		slot.Parent = hotbar
+		UITheme.corner(slot, 6)
+		UITheme.stroke(slot, UITheme.WoodDark, 2)
 	end
 end
 
@@ -128,15 +157,22 @@ local function refreshIdeas()
 	end
 end
 
-function HUDController.toast(text: string, highlight: boolean?)
+function HUDController.toast(text: string, highlight: boolean?, iconItem: string?)
 	local outer, inner = UITheme.panel("Toast", toastHolder)
-	outer.Size = UDim2.fromOffset(420, 44)
+	outer.Size = UDim2.fromOffset(300, 64)
 	outer.BackgroundColor3 = if highlight then UITheme.Accent else UITheme.Wood
+	local textX = 8
+	if iconItem then
+		local icon = itemIcon(iconItem, UDim2.fromOffset(40, 40), inner)
+		icon.Position = UDim2.fromOffset(6, 6)
+		textX = 52
+	end
 	local label = UITheme.label(text, 16, inner)
-	label.Size = UDim2.fromScale(1, 1)
-	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Position = UDim2.fromOffset(textX, 0)
+	label.Size = UDim2.new(1, -textX - 6, 1, 0)
+	label.TextWrapped = true
 	label.TextScaled = true
-	task.delay(if highlight then 5 else 3, function()
+	task.delay(if highlight then 6 else 3.5, function()
 		local tween = TweenService:Create(outer, TweenInfo.new(0.4), { BackgroundTransparency = 1 })
 		tween:Play()
 		inner.Visible = false
@@ -154,48 +190,112 @@ function HUDController.init(parent: Instance)
 	local gui = UITheme.screenGui("HUD", 6)
 	gui.Parent = parent
 
-	-- top bar
-	local bar, inner = UITheme.panel("TopBar", gui)
-	bar.Position = UDim2.fromOffset(10, 8)
-	bar.Size = UDim2.new(1, -20, 0, 50)
-	local name = UITheme.label(State.ColonyName, 14, inner, UITheme.Font)
-	name.Position = UDim2.fromOffset(10, 0)
-	name.Size = UDim2.new(0, 260, 1, 0)
+	-- top bar: a strip of chips, like the mockup
+	local top = Instance.new("Frame")
+	top.Name = "TopBar"
+	top.BackgroundTransparency = 1
+	top.Position = UDim2.fromOffset(10, 8)
+	top.Size = UDim2.new(1, -340, 0, 48)
+	top.Parent = gui
+	local topLayout = Instance.new("UIListLayout")
+	topLayout.FillDirection = Enum.FillDirection.Horizontal
+	topLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	topLayout.Padding = UDim.new(0, 6)
+	topLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	topLayout.Parent = top
+
+	local function chip(order: number, width: number): Frame
+		local outer, inner = UITheme.panel("Chip", top)
+		outer.LayoutOrder = order
+		outer.Size = UDim2.fromOffset(width, 46)
+		inner.BackgroundColor3 = UITheme.WoodDark
+		return inner
+	end
+	local nameChip = chip(1, 230)
+	local name = UITheme.label(State.ColonyName, 12, nameChip, UITheme.Font)
+	name.Position = UDim2.fromOffset(8, 0)
+	name.Size = UDim2.new(1, -16, 1, 0)
+	name.TextColor3 = UITheme.Parchment
 	name.TextTruncate = Enum.TextTruncate.AtEnd
 
-	local row = Instance.new("Frame")
-	row.Name = "Resources"
-	row.BackgroundTransparency = 1
-	row.Position = UDim2.fromOffset(276, 4)
-	row.Size = UDim2.new(1, -276 - 230, 1, -8)
-	row.ClipsDescendants = true
-	row.Parent = inner
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.VerticalAlignment = Enum.VerticalAlignment.Center
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
-	resourceRow = row
+	local counters = chip(2, 86 * #TOP_COUNTERS)
+	local counterLayout = Instance.new("UIListLayout")
+	counterLayout.FillDirection = Enum.FillDirection.Horizontal
+	counterLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	counterLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	counterLayout.Parent = counters
+	for i, id in TOP_COUNTERS do
+		local cell = Instance.new("Frame")
+		cell.Name = id
+		cell.LayoutOrder = i
+		cell.BackgroundTransparency = 1
+		cell.Size = UDim2.new(0, 86, 1, 0)
+		cell.Parent = counters
+		local icon = itemIcon(id, UDim2.fromOffset(28, 28), cell)
+		icon.AnchorPoint = Vector2.new(0, 0.5)
+		icon.Position = UDim2.new(0, 6, 0.5, 0)
+		local n = UITheme.label("0", 14, cell, UITheme.Font)
+		n.Position = UDim2.fromOffset(38, 0)
+		n.Size = UDim2.new(1, -40, 1, 0)
+		n.TextColor3 = UITheme.Parchment
+		counterLabels[id] = n
+	end
 
-	local ideasButton = UITheme.button("Ideas (I)", inner)
-	ideasButton.AnchorPoint = Vector2.new(1, 0.5)
-	ideasButton.Position = UDim2.new(1, -116, 0.5, 0)
-	ideasButton.Size = UDim2.fromOffset(104, 30)
+	local buttons = chip(3, 220)
+	local ideasButton = UITheme.button("Ideas (I)", buttons)
+	ideasButton.Position = UDim2.fromOffset(2, 2)
+	ideasButton.Size = UDim2.new(0.5, -4, 1, -4)
 	ideasButton.MouseButton1Click:Connect(function()
 		toggleIdeas()
 	end)
-	local clanButton = UITheme.button("Clan (P)", inner)
-	clanButton.AnchorPoint = Vector2.new(1, 0.5)
-	clanButton.Position = UDim2.new(1, -6, 0.5, 0)
-	clanButton.Size = UDim2.fromOffset(104, 30)
+	local clanButton = UITheme.button("Clan (P)", buttons)
+	clanButton.Position = UDim2.new(0.5, 2, 0, 2)
+	clanButton.Size = UDim2.new(0.5, -4, 1, -4)
 	clanButton.MouseButton1Click:Connect(function()
 		ColonistUIController.toggle()
 	end)
 
+	local topScale = Instance.new("UIScale")
+	topScale.Parent = top
+	local function fitTop()
+		local cam = workspace.CurrentCamera
+		local width = if cam then cam.ViewportSize.X else 1200
+		local needed = 230 + 86 * #TOP_COUNTERS + 220 + 12 + 330
+		topScale.Scale = math.min(1, width / needed)
+	end
+	fitTop()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitTop)
+	end
+
+	-- bottom hotbar: what's in the stockpile
+	local barOuter, barInner = UITheme.panel("Hotbar", gui)
+	barOuter.AnchorPoint = Vector2.new(0.5, 1)
+	barOuter.Position = UDim2.new(0.5, 0, 1, -8)
+	barOuter.Size = UDim2.fromOffset(HOTBAR_SLOTS * 66 + 18, 80)
+	local hotLayout = Instance.new("UIListLayout")
+	hotLayout.FillDirection = Enum.FillDirection.Horizontal
+	hotLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	hotLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	hotLayout.Padding = UDim.new(0, 6)
+	hotLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	hotLayout.Parent = barInner
+	hotbar = barInner
+	local hotScale = Instance.new("UIScale")
+	hotScale.Parent = barOuter
+	local function fitHot()
+		local cam = workspace.CurrentCamera
+		local width = if cam then cam.ViewportSize.X else 1200
+		hotScale.Scale = math.min(1, (width - 20) / (HOTBAR_SLOTS * 66 + 18))
+	end
+	fitHot()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitHot)
+	end
+
 	-- ideas panel
 	local panel, panelInner = UITheme.panel("Ideas", gui)
-	panel.Position = UDim2.fromOffset(12, 66)
+	panel.Position = UDim2.fromOffset(92, 66)
 	panel.Size = UDim2.fromOffset(380, 460)
 	panel.Visible = false
 	ideasPanel = panel
@@ -223,13 +323,13 @@ function HUDController.init(parent: Instance)
 	local holder = Instance.new("Frame")
 	holder.Name = "Toasts"
 	holder.BackgroundTransparency = 1
-	holder.AnchorPoint = Vector2.new(0.5, 0)
-	holder.Position = UDim2.new(0.5, 0, 0, 70)
-	holder.Size = UDim2.fromOffset(420, 300)
+	holder.AnchorPoint = Vector2.new(1, 0)
+	holder.Position = UDim2.new(1, -10, 0, 8)
+	holder.Size = UDim2.fromOffset(300, 400)
 	holder.Parent = gui
 	local toastLayout = Instance.new("UIListLayout")
 	toastLayout.Padding = UDim.new(0, 6)
-	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	toastLayout.Parent = holder
 	toastHolder = holder
 
@@ -247,7 +347,7 @@ function HUDController.init(parent: Instance)
 					local def = BuildingsConfig[b]
 					table.insert(names, if def then def.DisplayName else b)
 				end
-				HUDController.toast("New Idea: " .. idea.DisplayName .. "! Unlocked " .. table.concat(names, ", "), true)
+				HUDController.toast("New Idea: " .. idea.DisplayName .. "\nUnlocked " .. table.concat(names, ", "), true)
 			end
 		end
 		refreshIdeas()
@@ -262,7 +362,7 @@ function HUDController.init(parent: Instance)
 		end
 	end)
 
-	HUDController.toast("Welcome! Drag with 5 Store to make a stockpile, then 2 Chop some trees.", true)
+	HUDController.toast("Welcome! Mark trees with 2 Chop. Your clan hauls to the stockpile by the camp.", true, "axe")
 end
 
 return HUDController

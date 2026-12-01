@@ -96,7 +96,7 @@ end
 
 function UITheme.setActive(button: GuiButton, active: boolean)
 	button.BackgroundColor3 = if active then UITheme.Accent else UITheme.WoodLight
-	if button:IsA("TextButton") then
+	if button:IsA("TextButton") and button.TextColor3 ~= UITheme.Bad then
 		button.TextColor3 = if active then UITheme.Ink else UITheme.Parchment
 	end
 end

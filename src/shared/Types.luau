@@ -82,6 +82,7 @@ export type ColonistView = {
 	MageClass: string,
 	Outfit: string,
 	Origin: string,
+	Equipment: { [string]: string }, -- slot -> item id
 	PossessedBy: number?, -- UserId while in Play mode
 	Progress: number, -- 0..1 progress of the current work, for the little work bar
 }

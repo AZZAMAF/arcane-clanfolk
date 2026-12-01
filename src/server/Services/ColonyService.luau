@@ -585,6 +585,7 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		MageClass = data.MageClass,
 		Outfit = data.Outfit or "Lumberjack",
 		Origin = data.Origin or "Founder",
+		Equipment = data.Equipment or {},
 		PossessedBy = c.PossessedBy,
 		Progress = progress,
 	}
