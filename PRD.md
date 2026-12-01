@@ -20,7 +20,8 @@
 5. **Weather the Seasons:** Prepare food storage, indoor heating, and magical defenses before **Winter** freezes water sources and triggers hostile raids.
 6. **Descend the Mines:** Iron and other deep ores only exist in the multi-floor mines. Each floor is its own server (place) reached by teleport.
 7. **Trade & Clan Diplomacy:** Up to 12 players form one clan that shares one island. Clan members trade goods with each other, build a **Clan Inn / Trade Post** to trade with other clans, and form **Alliance Pacts** enforced by betrayal fines or truce locks.
-8. **Seasonal Events:** Limited-time event islands (for example a giant snow island in December) with PvP, monster gauntlets and rare loot.
+8. **Explore the Seas:** Build ships at a Dock, sail to themed islands, recruit villagers peacefully or by conquest, and dodge storms, reefs and pirates.
+9. **Seasonal Events:** Limited-time event islands (for example a giant snow island in December) with PvP, monster gauntlets and rare loot.
 
 ---
 
@@ -51,6 +52,7 @@ src/
 │   │   ├── ClanDiplomacyService.luau -- (M4) Clan membership (12 max), shared island, trade, betrayal voting/fines
 │   │   ├── MineService.luau         -- (M5) Mine floors as separate places, TeleportService hand-off
 │   │   ├── EventService.luau        -- (M6) Seasonal event islands, PvP zones, boss gauntlets
+│   │   ├── ExpeditionService.luau   -- (Phase 2-3) Docks, ships, voyages, island archetypes, recruiting, pirates
 │   │   └── MonetizationService.luau -- (M4) MarketplaceService receipts (Cosmetics, VIP, Fast-Forward)
 │   └── Main.server.luau
 └── client/
@@ -177,6 +179,33 @@ Players awaken colonists at an Arcane Altar into specialized Mages. Mages bridge
 - A monster gauntlet leads to the summit, where rare loot waits (for example a **Dragon Egg** that can later hatch into a dragon companion).
 - Players are free to gather event resources or explore the island's caves instead of climbing.
 
+### 3.9 Sea Expeditions, Ships & Pirates (`ExpeditionService`)
+
+- **Dock & ships:** once the clan has a Dock and enough wood/iron, players build a small boat to explore nearby islands, then upgrade to sturdier ships for longer routes (more cargo, more crew, more hull HP).
+- **Sea hazards:** routes between islands can hit storms and reefs (cargo loss, hull damage, delays).
+- **Pirates (later phase):** pirate ships can intercept a voyage and loot cargo. Players can strike back at pirate fleets and pirate lairs for rare loot and magic blueprints.
+
+### 3.10 Recruiting New Villagers on Other Islands
+
+Two routes, so play style depends on the clan and its mages:
+
+- **Voluntary (diplomatic / cozy route):** some islands have locals, refugees or special NPCs. If the player's colony has surplus food, high mood, or good reputation / political power, some of them choose to move to the colony.
+- **Conquest route:** send a squad plus a Hero/Mage to take the island. Conquered villagers start with low morale and need time to adapt; treated badly, they may run away or revolt.
+
+### 3.11 Island Archetypes
+
+Each destination island has a fixed **theme** with a randomized layout and loot inside it, so islands feel distinct but replayable:
+
+- **Settler island:** villagers and refugees to recruit (voluntary or conquest).
+- **Mana island:** rich in mana crystals and rare harvests; a PvP hotspot.
+- **Pirate lair:** pirate base guarding rare loot and magic blueprints.
+- **Resource islands:** forest, quarry, fishing or fertile farm islands.
+
+### 3.12 Island PvP
+
+- When a server holds several player colonies, special resource islands become contested hot spots.
+- Tactics: race to build an outpost first, blockade sea lanes, and use mage spells in island clashes.
+
 ---
 
 ## 4. Data Schema (`DataStoreService`)
@@ -242,6 +271,16 @@ Later milestones add `IslandSaveData` keyed by `ClanId` (shared map + member lis
 ---
 
 ## 6. Phased Milestones
+
+The user's build order (revised 2026-12-01):
+
+1. **Phase 1 — Home island:** `100x100` starting map, 5 starting villagers, gathering, basic building, job-priority AI, Play mode. (The first code drop used a 64x64 map and 4 villagers; both are single config values to change.)
+2. **Phase 2 — Mages & exploration:** awakenable Mages and spells, Dock and exploration ships to small islands to find villagers and extra resources (voluntary recruiting first).
+3. **Phase 3 — Conflict:** island PvP, conquest recruiting, storms/reefs and pirates (raids on cargo, attackable pirate lairs).
+
+Later layers, in no fixed order yet: seasons & temperature, clans of 12 with shared islands and trade/betrayal, multi-floor mines, seasonal event islands, relationships & generations, equipment.
+
+### Original milestone list (for reference)
 
 1. **Milestone 1 (Core Grid & Colony Rendering):** `PixelMapRenderer.luau` (`64x64` tile island, cozy procedural pixel art, `ResampleMode = Pixelated`), `DataService.luau`, and drag-select work zones (`ZoneAndBuildController.luau`).
 2. **Milestone 2 (Colony AI & Resource Chain):** `ColonistAIService.luau` with the Job Priority Matrix, hauling to stockpiles, hunger/sleep needs, blueprint construction, the automatic "Idea" unlock system, and **Play mode** (`PossessionService.luau`).
