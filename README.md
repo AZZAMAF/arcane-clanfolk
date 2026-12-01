@@ -9,7 +9,15 @@ Villagers and item icons are the creator's own drawings (`art/`), compiled into
 Terrain, trees and buildings are still drawn in code (`PixelArt.luau`) until their
 drawings arrive. Nothing needs to be uploaded to Roblox.
 
-## Run it
+## Run it (easiest)
+
+1. Download `ArcaneClanfolk.rbxlx` from this repo.
+2. Double-click it (or File → Open in Roblox Studio).
+3. Press **Play**.
+
+After changing code, rebuild the file with `python3 tools/build_place.py`.
+
+## Run it with Rojo (live sync while coding)
 
 1. Install [Rojo](https://rojo.space) 7.x and the Rojo Studio plugin.
 2. In this folder: `rojo serve`
