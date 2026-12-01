@@ -79,6 +79,42 @@ function GameArt.wolfDelay(anim: string): number
 	return if a then a.DelayMs / 1000 else 0.12
 end
 
+-- Villagers: full 32 px drawings per role until the layered parts are redrawn on one
+-- shared canvas (docs/ASSET_LIST.md, A1-A38). Names match art/characters/full.
+function GameArt.villager(name: string, mirrored: boolean): Sprite?
+	return cached("v:" .. name .. (if mirrored then "|m" else ""), GameSprites.Villagers[name], mirrored)
+end
+
+local MAGE_VILLAGER: { [string]: string } = {
+	Pyromancer = "pyromancer",
+	Cryomancer = "cryomancer",
+	Biomancer = "biomancer",
+	Geomancer = "geomancer",
+}
+local OUTFIT_VILLAGER: { [string]: string } = {
+	Lumberjack = "lumberjack",
+	Miner = "miner",
+	Farmer = "farmer",
+	Cook = "cook",
+}
+
+-- About half the clan is drawn as women, picked from the villager id so it never changes.
+local function isWoman(id: string): boolean
+	local h = 0
+	for i = 1, #id do
+		h = (h * 31 + string.byte(id, i)) % 1000003
+	end
+	return h % 2 == 1
+end
+
+function GameArt.villagerNameFor(mageClass: string?, outfit: string?, id: string): string
+	if mageClass and MAGE_VILLAGER[mageClass] then
+		return MAGE_VILLAGER[mageClass]
+	end
+	local base = if outfit and OUTFIT_VILLAGER[outfit] then OUTFIT_VILLAGER[outfit] else "villager"
+	return base .. (if isWoman(id) then "_f" else "_m")
+end
+
 -- Resource nodes drawn as labelled props instead of being painted into the ground.
 -- Codes not listed here (mana crystal, clay, reeds) keep their old ground art for now.
 local RESOURCE_PROPS: { [string]: { string } } = {

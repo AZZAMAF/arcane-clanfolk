@@ -53,7 +53,13 @@ renderer (`art/preview/renderer_options.png`, option 1).
    old ground art until they get 32 px art. Buildings stay in the ground chunks for now.
    New wolf sheets (growl when standing, run when hunting or fleeing, walk when leaving,
    lunge when biting).
-4. New villagers (layers) and wolves (sheets).
+4. Villagers: the layered parts cut from the reference were not drawn on one shared canvas
+   (hair and outfits could only be placed by guesswork, male faces lost their 1 px eyes at
+   45 px), so villagers use the 14 full drawings in `art/characters/full` for now: plain,
+   lumberjack, miner, farmer and cook for men and women, and the four mage classes. About
+   half the clan is drawn as women (from the villager id). The procedural 8-frame walk
+   (`UserArt.walkOf`) animates them. Map and villager cards show the same drawing. Layers
+   come back once the owner draws them on one canvas (docs/ASSET_LIST.md A1-A38).
 
 ## Not in this work
 

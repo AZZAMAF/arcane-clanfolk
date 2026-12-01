@@ -23,6 +23,7 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
+local GameArt = require(script.Parent.GameArt)
 local PixelArt = require(script.Parent.PixelArt)
 
 local ColonistUIController = {}
@@ -86,11 +87,13 @@ end
 
 -- Shows a villager's character art in an ImageLabel; headOnly crops to the face.
 local function showPortrait(label: ImageLabel, view: Types.ColonistView, headOnly: boolean)
-	local art = UserArt.character(UserArt.characterNameFor(view.MageClass, view.Outfit))
+	-- same 32 px drawing the map shows (GameArt), so card and map match
+	local art = GameArt.villager(GameArt.villagerNameFor(view.MageClass, view.Outfit, view.Id), false)
 	if art and UserArt.apply(label, art) then
 		if headOnly then
+			-- the head is about the top 45% of these chibi drawings
 			label.ImageRectOffset = Vector2.zero
-			label.ImageRectSize = Vector2.new(art.W, math.min(art.H, 15))
+			label.ImageRectSize = Vector2.new(art.W, math.min(art.H, math.floor(art.H * 0.45)))
 		else
 			label.ImageRectOffset = Vector2.zero
 			label.ImageRectSize = Vector2.zero

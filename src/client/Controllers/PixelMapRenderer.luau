@@ -29,6 +29,9 @@ local LoadingScreen = require(script.Parent.LoadingScreen)
 
 local N = GameConfig.GridSize
 local T = GameConfig.TilePixels
+-- art pixels per tile for the 32 px-scale sprites (villagers, wolves, props); the ground
+-- texture itself stays T (16) px per tile
+local ART = GameArt.ArtPixelsPerTile
 local CHUNK = 50 -- tiles per map image side
 local CHUNKS = math.ceil(N / CHUNK)
 local ZOOMS = { 16, 32, 48, 64, 80, 96 } -- on-screen pixels per tile (1x .. 6x pixel scale)
@@ -279,17 +282,17 @@ local function makeColonistSprite(id: string): ColonistSprite
 
 	local image: ImageLabel? = nil
 	local body: Frame? = nil
-	local artName = UserArt.characterNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil)
-	local art = UserArt.character(artName)
+	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil, id)
+	local art = GameArt.villager(artName, false)
 	if art then
 		local label = Instance.new("ImageLabel")
 		label.Name = "Sprite"
 		label.BackgroundTransparency = 1
 		label.BorderSizePixel = 0
-		-- the drawings are ~27px tall on a 16px tile: anchor the feet near the tile bottom
+		-- the 32 px-scale drawings are ~45 px tall: anchor the feet near the tile bottom
 		label.AnchorPoint = Vector2.new(0.5, 1)
 		label.Position = UDim2.fromScale(0.5, 0.95)
-		label.Size = UDim2.fromScale(art.W / T, art.H / T)
+		label.Size = UDim2.fromScale(art.W / ART, art.H / ART)
 		label.ZIndex = 2
 		label.Parent = root
 		if UserArt.apply(label, art) then
@@ -532,7 +535,7 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	local image = s.Image
 	if image then
 		-- the art changes with the villager's role: a new mage class swaps the drawing
-		local artName = UserArt.characterNameFor(view.MageClass, view.Outfit)
+		local artName = GameArt.villagerNameFor(view.MageClass, view.Outfit, id)
 		if artName ~= s.ArtName then
 			s.ArtName = artName
 			s.Pose = ""
@@ -556,11 +559,12 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 		local walkFrame = if moving and not farmPose then math.floor(s.AnimTime * 12) % UserArt.WalkFrames else -1
 		local poseKey = if walkFrame >= 0 then pose .. "#w" .. walkFrame else pose
 		if poseKey ~= s.Pose or mirrored ~= s.ShowMirrored then
-			local art = if walkFrame >= 0
-				then UserArt.walkFrame(pose, mirrored, walkFrame)
-				else UserArt.character(pose, mirrored)
+			local standing = GameArt.villager(pose, mirrored)
+			local art = if walkFrame >= 0 and standing
+				then UserArt.walkOf(pose .. (if mirrored then "|m" else ""), standing, walkFrame)
+				else standing
 			if art and UserArt.apply(image, art) then
-				image.Size = UDim2.fromScale(art.W / T, art.H / T)
+				image.Size = UDim2.fromScale(art.W / ART, art.H / ART)
 			end
 			s.Pose = poseKey
 			s.ShowMirrored = mirrored
@@ -571,7 +575,7 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 		elseif working and not farmPose then
 			bob = if math.floor(os.clock() * 5) % 2 == 0 then 0 else -1
 		end
-		image.Position = UDim2.fromScale(0.5, 0.95 + bob / T)
+		image.Position = UDim2.fromScale(0.5, 0.95 + bob / ART)
 		local lying = view.State == "Sleeping" or view.State == "Downed"
 		image.Rotation = if lying then 90 else 0
 		image.ImageTransparency = if view.State == "Downed" then 0.25 else 0
@@ -620,7 +624,6 @@ end
 
 type WolfSprite = { Root: ImageLabel, Eyes: Frame, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean, State: string }
 local wolfSprites: { [string]: WolfSprite } = {}
-local ART = GameArt.ArtPixelsPerTile -- the wolf sheets are drawn for 32 px tiles
 
 syncWolves = function()
 	local now = os.clock()

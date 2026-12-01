@@ -172,6 +172,19 @@ function UserArt.walkFrame(name: string, mirrored: boolean?, frame: number): Spr
 	return s
 end
 
+-- The same procedural walk cycle for any standing sprite (used by the 32 px villagers in
+-- GameArt). `key` names the sprite (include "|m" when it is the mirrored one).
+function UserArt.walkOf(key: string, base: Sprite, frame: number): Sprite
+	local k = "wo:" .. key .. "#" .. tostring(frame % 8)
+	local s = cache[k]
+	if s then
+		return s
+	end
+	s = buildWalk(base, frame)
+	cache[k] = s
+	return s
+end
+
 function UserArt.hasCharacter(name: string): boolean
 	return UserSprites.Characters[name] ~= nil
 end

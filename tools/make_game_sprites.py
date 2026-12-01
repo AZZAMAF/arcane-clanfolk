@@ -38,6 +38,7 @@ def main():
     ]
     folder_group(parts, "Props", "art/props")
     folder_group(parts, "Tools", "art/tools")
+    folder_group(parts, "Villagers", "art/characters/full")
     # built as locals first: strict mode rejects adding fields to an already-built table
     layers = ("body", "hair", "outfit", "head")
     for layer in layers:
