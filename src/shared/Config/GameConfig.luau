@@ -3,15 +3,17 @@
 
 local GameConfig = {}
 
-GameConfig.GridSize = 64 -- the island is GridSize x GridSize tiles
+GameConfig.GridSize = 100 -- the home island is GridSize x GridSize tiles
 GameConfig.TilePixels = 16 -- every tile is drawn as a 16x16 pixel-art sprite
 GameConfig.TickRate = 4 -- server AI decisions per second (PRD: 2-4 Hz)
 GameConfig.ColonistSpeed = 3.2 -- tiles per second
 GameConfig.CarryCapacity = 10
-GameConfig.StartingColonists = 4
+GameConfig.StartingColonists = 5 -- the founders (never betray, PRD 3.1c)
+-- Founders' trade outfits, in order. Outfit picks the character art until a mage class takes over.
+GameConfig.FounderOutfits = { "Lumberjack", "Miner", "Farmer", "Lumberjack", "Farmer" }
 GameConfig.AutosaveSeconds = 120
 GameConfig.MaxBuildings = 400
-GameConfig.SaveVersion = 1
+GameConfig.SaveVersion = 2
 
 GameConfig.Needs = {
 	HungerDecayPerSecond = 100 / 420, -- full -> empty in 7 minutes
@@ -41,8 +43,11 @@ export type TerrainDef = { Name: string, Walkable: boolean, Layer: number }
 GameConfig.Terrain = {
 	W = { Name = "Water", Walkable = false, Layer = 0 },
 	S = { Name = "Sand", Walkable = true, Layer = 1 },
-	D = { Name = "Rocky Ground", Walkable = true, Layer = 2 },
-	G = { Name = "Grass", Walkable = true, Layer = 3 },
+	R = { Name = "Camp Dirt", Walkable = true, Layer = 2 },
+	D = { Name = "Gravel", Walkable = true, Layer = 3 },
+	Y = { Name = "Dry Grass", Walkable = true, Layer = 4 },
+	G = { Name = "Grass", Walkable = true, Layer = 5 },
+	K = { Name = "Cliff", Walkable = false, Layer = 5 },
 } :: { [string]: TerrainDef }
 
 export type ZoneKindDef = { Code: string, DisplayName: string, Color: Color3, Order: number }

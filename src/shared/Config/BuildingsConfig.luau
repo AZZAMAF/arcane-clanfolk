@@ -11,9 +11,46 @@ export type BuildingDef = {
 	Walkable: boolean,
 	Idea: string, -- ItemsAndIdeasConfig.Ideas key that unlocks it
 	Order: number,
+	Sleeps: number?, -- how many colonists can sleep here at once
+	StarterOnly: boolean?, -- part of the starting camp, not in the build menu
 }
 
 local BuildingsConfig = {
+	-- Starting camp (placed for free on a new island)
+	Tent = {
+		DisplayName = "Tent",
+		Description = "A canvas shelter from the first night. Sleeps three.",
+		Cost = { Wood = 4, Reeds = 4 },
+		BuildSeconds = 5,
+		MaxHealth = 50,
+		Walkable = true,
+		Idea = "SurvivalBasics",
+		Order = 0,
+		Sleeps = 3,
+		StarterOnly = true,
+	},
+	Campfire = {
+		DisplayName = "Campfire",
+		Description = "The heart of the camp.",
+		Cost = { Wood = 3 },
+		BuildSeconds = 3,
+		MaxHealth = 40,
+		Walkable = false,
+		Idea = "SurvivalBasics",
+		Order = 0,
+		StarterOnly = true,
+	},
+	Chest = {
+		DisplayName = "Supply Chest",
+		Description = "What the clan carried ashore.",
+		Cost = { Wood = 6 },
+		BuildSeconds = 4,
+		MaxHealth = 60,
+		Walkable = false,
+		Idea = "SurvivalBasics",
+		Order = 0,
+		StarterOnly = true,
+	},
 	Bed = {
 		DisplayName = "Straw Bed",
 		Description = "Colonists sleep faster in a bed than on the ground.",
@@ -23,6 +60,7 @@ local BuildingsConfig = {
 		Walkable = true,
 		Idea = "SurvivalBasics",
 		Order = 1,
+		Sleeps = 1,
 	},
 	WoodWall = {
 		DisplayName = "Log Wall",

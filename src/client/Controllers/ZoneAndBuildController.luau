@@ -156,8 +156,10 @@ local function rebuildBuildMenu()
 		end
 	end
 	local ids = {}
-	for id in BuildingsConfig do
-		table.insert(ids, id)
+	for id, def in BuildingsConfig do
+		if not def.StarterOnly then
+			table.insert(ids, id)
+		end
 	end
 	table.sort(ids, function(a, b)
 		return BuildingsConfig[a].Order < BuildingsConfig[b].Order

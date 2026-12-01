@@ -100,7 +100,7 @@ local NAMES = {
 local TRAITS = { "Hardy", "Nimble", "Glutton", "Sleepyhead", "Diligent", "Lazy" }
 local STARTING_STOCKPILE = { Berries = 16, Wood = 6 }
 
-local function makeColonist(id: string, rng: Random, x: number, y: number, used: { [string]: boolean }): Types.ColonistData
+local function makeColonist(id: string, rng: Random, x: number, y: number, used: { [string]: boolean }, outfit: string): Types.ColonistData
 	local name = NAMES[rng:NextInteger(1, #NAMES)]
 	local guard = 0
 	while used[name] and guard < 50 do
@@ -128,6 +128,8 @@ local function makeColonist(id: string, rng: Random, x: number, y: number, used:
 		Needs = { Hunger = rng:NextInteger(70, 95), Warmth = 100, Sleep = rng:NextInteger(65, 95), Mana = 0 },
 		Traits = { TRAITS[rng:NextInteger(1, #TRAITS)] },
 		Age = rng:NextInteger(18, 42),
+		Outfit = outfit,
+		Origin = "Founder",
 		Equipment = {},
 		Relationships = {},
 		GridX = x,
@@ -142,8 +144,35 @@ function ColonyService.makeDefaultSave(userId: number, displayName: string): Typ
 	local center = N // 2
 	local colonists = {}
 	local used = {}
+	-- founders stand around the campfire
+	local spots = { { -1, 1 }, { 1, 1 }, { -1, -1 }, { 2, -1 }, { 0, 2 } }
 	for i = 1, GameConfig.StartingColonists do
-		colonists[i] = makeColonist("c" .. i, rng, center - 2 + i, center, used)
+		local spot = spots[(i - 1) % #spots + 1]
+		local outfit = GameConfig.FounderOutfits[(i - 1) % #GameConfig.FounderOutfits + 1]
+		colonists[i] = makeColonist("c" .. i, rng, center + spot[1], center + spot[2], used, outfit)
+	end
+	-- the starting camp: two tents, a campfire, the supply chest and a stockpile
+	local buildings: { Types.TileObjectData } = {}
+	local function camp(kind: string, dx: number, dy: number)
+		local def = BuildingsConfig[kind]
+		table.insert(buildings, {
+			Id = "b" .. tostring(#buildings + 1),
+			Type = kind,
+			GridX = center + dx,
+			GridY = center + dy,
+			Health = def.MaxHealth,
+			Metadata = nil,
+		})
+	end
+	camp("Tent", -2, -2)
+	camp("Tent", 1, -2)
+	camp("Campfire", 0, 0)
+	camp("Chest", 2, 0)
+	local zones = table.create(NN, EMPTY)
+	for zx = -3, -1 do
+		for zy = 2, 3 do
+			zones[GridMath.toIndex(center + zx, center + zy)] = "S"
+		end
 	end
 	local unlocked: { [string]: boolean } = {}
 	for id, idea in ItemsConfig.Ideas do
@@ -159,14 +188,14 @@ function ColonyService.makeDefaultSave(userId: number, displayName: string): Typ
 		Gems = 0,
 		UnlockedIdeas = unlocked,
 		Colonists = colonists,
-		Buildings = {},
+		Buildings = buildings,
 		Stockpile = table.clone(STARTING_STOCKPILE),
 		ClanId = nil,
 		Map = { Seed = seed, Terrain = terrain, Resources = resources },
-		Zones = string.rep(EMPTY, NN),
+		Zones = table.concat(zones),
 		GroundItems = {},
 		GatheredTotals = {},
-		NextId = GameConfig.StartingColonists + 1,
+		NextId = GameConfig.StartingColonists + #buildings + 1,
 	}
 end
 
@@ -554,6 +583,8 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		Skills = data.Skills,
 		Traits = data.Traits,
 		MageClass = data.MageClass,
+		Outfit = data.Outfit or "Lumberjack",
+		Origin = data.Origin or "Founder",
 		PossessedBy = c.PossessedBy,
 		Progress = progress,
 	}
@@ -808,7 +839,7 @@ end
 -- Returns nil when the blueprint can be placed, otherwise a reason.
 function ColonyService.placementProblem(colony: Colony, buildingType: string, index: number): string?
 	local def = BuildingsConfig[buildingType]
-	if not def then
+	if not def or def.StarterOnly then
 		return "Unknown building."
 	end
 	if not colony.Save.UnlockedIdeas[def.Idea] then
