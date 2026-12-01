@@ -108,6 +108,16 @@ src/
 - Couples can **divorce** (low Affinity, bad traits, arguments). A divorced couple can no longer have children together, so the family line stops there unless someone remarries.
 - More rules (jealousy, remarriage cooldowns, inheritance of traits) will be designed later.
 
+### 3.1c Refugees, Loyalty & Betrayal (`RefugeeService`)
+
+- **Random arrivals:** survivors and refugees show up at the island at random times asking to join. Once per in-game day the game rolls a base chance (~5–8%), raised by food surplus, free beds, colony mood and reputation, and lowered in winter. A pity timer guarantees someone shows up at least every ~2 seasons.
+- **Accept or turn away:** an arrival card shows the newcomer's name, visible skills and traits. The player accepts or rejects.
+- **Founders are loyal:** the 5 starting villagers can never betray the clan.
+- **Refugees can:** each refugee has a hidden **Loyalty** (0–100) and a hidden trait. Most are honest; a few are Thief, Spy or Saboteur. Hidden traits are revealed gradually over time and faster with high Arcana in the colony.
+- **Loyalty goes up** when they are fed, housed, rested, make friends or marry; **goes down** with hunger, overwork, cold and being ignored.
+- **Betrayal:** low Loyalty plus a bad hidden trait can lead to stealing from the stockpile and running away, sabotaging buildings, or opening the gates during a raid.
+- **Probation:** new refugees can't be put on Guard or awakened as Mages until they are trusted (Loyalty above a threshold or a set number of days).
+
 ### 3.2 Play Mode / Manual Control (`PossessionService`)
 
 - Select a colonist in the Clan panel (or click them on the map) and press **Play**.
@@ -208,6 +218,18 @@ Each destination island has a fixed **theme** with a randomized layout and loot 
 
 ---
 
+### 3.13 UI Layout (from the user's mockup, 2026-12-01)
+
+Warm parchment panels with dark wood frames, pixel font, dark forest map behind.
+
+- **Top bar (left):** season + day (sprout icon), temperature (thermometer), then one counter per key resource: Wood, Stone, Clay, Berries, Mana crystal (cyan). One counter per resource, no duplicates.
+- **Top right toast:** "New Idea: <name>" with the idea's icon when an Idea unlocks.
+- **Left tool column:** Chop (axe), Mine (pickaxe), Forage (berries), Stockpile (crate), Cancel (red X).
+- **Clan panel (centre, title tab "CLAN"):** one row per villager: portrait, name, current task (no quotes). Founders show a crown pin. Refugees on probation show a grey row, a PROBATION tag and a loyalty heart. Priority matrix columns: Gather, Craft, Farm, Build, Haul, Guard (1 = highest, "-" = off). The selected villager's row is bold. A probation refugee's Guard cell is locked (padlock).
+- **Villager card (right):** big portrait, name, four need bars: Hunger (meat), Warmth (flame), Sleep (moon), Mana (cyan crystal). Skills box with exactly 5 rows: Gather, Craft, Farm, Build, Arcana. Trait tags (e.g. Green Thumb, Early Riser). Equipment slots: Head, Body, Tool, Weapon, Accessory.
+- **Buttons under the card:** big green PLAY (take control), smaller RELEASE (hand back to AI).
+- **Bottom hotbar:** stockpile items with counts, using the user's item icons.
+
 ## 4. Data Schema (`DataStoreService`)
 
 ```lua
@@ -220,7 +242,11 @@ export type ColonistData = {
     Needs: { Hunger: number, Warmth: number, Sleep: number, Mana: number },
     Traits: { string },
     Age: number,
-    Equipment: { [string]: string }?, -- slot (Head | Body | Tool | Weapon | Accessory) -> item id
+    Equipment: { [string]: string }?,
+    Origin: "Founder" | "Refugee",     -- founders never betray
+    Loyalty: number?,                  -- refugees only, 0-100 (hidden)
+    HiddenTrait: string?,              -- refugees only: Honest | Thief | Spy | Saboteur (revealed over time)
+    JoinedDay: number?, -- slot (Head | Body | Tool | Weapon | Accessory) -> item id
     Relationships: { [string]: { Familiarity: number, Affinity: number, Status: string } }?, -- other colonist id -> bond; Status: Stranger | Friend | Partner | Spouse | Divorced
     GridX: number,
     GridY: number,
