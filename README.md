@@ -4,8 +4,10 @@ A cozy 2D pixel-art colony sim for Roblox: guide a small clan on a wild island, 
 job priorities, let villagers gather, haul and build on their own, or jump in and
 **play as** any villager yourself. Full design in [PRD.md](PRD.md).
 
-All art is drawn procedurally in code (`src/client/Controllers/PixelArt.luau`), so
-the project has no image assets to upload.
+Villagers and item icons are the creator's own drawings (`art/`), compiled into
+`src/client/Controllers/UserSprites.luau` by `python3 tools/make_user_sprites.py`.
+Terrain, trees and buildings are still drawn in code (`PixelArt.luau`) until their
+drawings arrive. Nothing needs to be uploaded to Roblox.
 
 ## Run it
 
@@ -16,9 +18,11 @@ the project has no image assets to upload.
 
 Optional but recommended:
 
+- **Changing the art:** put PNGs in `art/characters` or `art/icons` (transparent
+  background, one pixel per art pixel) and run `python3 tools/make_user_sprites.py`.
 - **Save data in Studio:** Game Settings → Security → *Enable Studio Access to API
   Services*. Without it the game runs with in-memory saves and says so in Output.
-- **Pixel art map:** the map is painted into an `EditableImage`. If your experience
+- **Pixel art map:** the map and sprites are painted into `EditableImage`s. If your experience
   can't use EditableImage (Game Settings → Security → allow Mesh / Image APIs; Roblox
   may also require an ID-verified owner), the game falls back to plain coloured
   tiles and prints a warning.
@@ -55,8 +59,9 @@ src/server   Main.server.luau runs a 4 Hz sim tick
              PossessionService Play mode: validated client-predicted movement
 src/client   Main.client.luau hides the 3D world and boots the controllers
              ClientColonyState snapshot + delta mirror
-             PixelArt          procedural 16x16 tiles, trees, buildings, villagers
-             PixelMapRenderer  1024x1024 EditableImage map + animated villagers
+             PixelArt          procedural 16x16 tiles, trees, rocks, buildings
+             UserArt           decodes the user's drawings (UserSprites) for map + UI
+             PixelMapRenderer  2x2 grid of 800px EditableImages + villagers
              ZoneAndBuildController, ColonistUIController, PossessionController,
              HUDController, UITheme
 ```
@@ -68,7 +73,9 @@ and rate-limited, and Play-mode movement is speed- and walkability-checked.
 
 Milestones 1 and 2 from the PRD, plus Play mode:
 
-- 64×64 island with layered terrain, shorelines, forests, rocks, crystals
+- 100×100 home island: rivers with sandy fords, gravel, dry meadows, pine forests,
+  plateaus with cliffs and mana crystals, a starting camp (tents, campfire, chest,
+  stockpile) and five founders (lumberjacks, a miner, farmers)
 - drag-select Chop / Mine / Forage / Stockpile zones, Cancel
 - villagers with skills, needs (hunger, sleep), traits, job priority matrix
 - autonomous gathering, hauling to stockpiles, building blueprints, eating, sleeping

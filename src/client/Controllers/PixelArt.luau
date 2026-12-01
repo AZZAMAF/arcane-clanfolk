@@ -1,6 +1,7 @@
 --!strict
--- Procedural pixel art. Every sprite in the game is drawn here in code: no external
--- image assets. Tiles are 16x16; tall objects (trees, walls, buildings) reach up into
+-- Procedural pixel art for the map: terrain, trees, rocks and buildings are drawn here
+-- in code until the user's own drawings for them arrive (villagers and item icons
+-- already use the user's art, see UserArt). Tiles are 16x16; tall objects (trees, walls, buildings) reach up into
 -- the tile above so the island reads like a cozy 3/4 top-down farm scene.
 --
 -- Pixels are RGBA8 buffers so they can be written straight into an EditableImage.
@@ -13,6 +14,8 @@ local Types = require(Shared:WaitForChild("Types"))
 local ConfigFolder = Shared:WaitForChild("Config")
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+
+local UserArt = require(script.Parent.UserArt)
 
 local T = GameConfig.TilePixels -- 16
 local N = GameConfig.GridSize
@@ -96,41 +99,6 @@ local function alphaAt(s: Sprite, x: number, y: number): number
 	return buffer.readu8(s.Buf, (y * s.W + x) * 4 + 3)
 end
 
-local function colorAt(s: Sprite, x: number, y: number): RGB
-	local o = (y * s.W + x) * 4
-	return { buffer.readu8(s.Buf, o), buffer.readu8(s.Buf, o + 1), buffer.readu8(s.Buf, o + 2) }
-end
-
--- Dark 1px outline around every opaque shape: the single biggest "this is real pixel
--- art" cue.
-local function outline(s: Sprite, strength: number?)
-	local f = strength or 0.42
-	local adds: { { number } } = {}
-	for y = 0, s.H - 1 do
-		for x = 0, s.W - 1 do
-			if alphaAt(s, x, y) == 0 then
-				local nx, ny = -1, -1
-				if alphaAt(s, x + 1, y) > 0 then
-					nx, ny = x + 1, y
-				elseif alphaAt(s, x - 1, y) > 0 then
-					nx, ny = x - 1, y
-				elseif alphaAt(s, x, y + 1) > 0 then
-					nx, ny = x, y + 1
-				elseif alphaAt(s, x, y - 1) > 0 then
-					nx, ny = x, y - 1
-				end
-				if nx >= 0 then
-					local c = colorAt(s, nx, ny)
-					table.insert(adds, { x, y, c[1] * f, c[2] * f, c[3] * f })
-				end
-			end
-		end
-	end
-	for _, a in adds do
-		put(s, a[1], a[2], { a[3], a[4], a[5] })
-	end
-end
-
 local function fillEllipse(s: Sprite, cx: number, cy: number, rx: number, ry: number, shader: (x: number, y: number, nx: number, ny: number) -> RGB?)
 	for y = math.floor(cy - ry), math.ceil(cy + ry) do
 		for x = math.floor(cx - rx), math.ceil(cx + rx) do
@@ -160,59 +128,75 @@ local function light(nx: number, ny: number): number
 end
 
 -- Terrain ---------------------------------------------------------------------------
+-- Earthy, slightly muted palette: olive grass, straw-coloured dry meadows, grey-brown
+-- gravel, bare camp dirt, warm sand and deep river water.
 
-local GRASS = { rgb(70, 128, 52), rgb(90, 152, 60), rgb(108, 170, 66), rgb(128, 186, 76) }
-local SAND = { rgb(214, 188, 134), rgb(228, 204, 150), rgb(238, 218, 168) }
-local DIRT = { rgb(128, 104, 82), rgb(146, 120, 94), rgb(162, 136, 106) }
-local WATER = { rgb(52, 118, 190), rgb(62, 134, 204), rgb(74, 150, 214) }
-local FOAM = rgb(226, 244, 250)
-local SHALLOW = rgb(118, 186, 226)
-local FLOWERS = { rgb(250, 246, 236), rgb(250, 214, 80), rgb(240, 140, 180), rgb(150, 170, 250), rgb(250, 160, 90) }
+local OUTLINE = rgb(38, 26, 20)
+local GRASS = { rgb(76, 106, 48), rgb(88, 118, 52), rgb(100, 130, 58), rgb(114, 140, 66) }
+local DRY = { rgb(146, 124, 62), rgb(160, 138, 70), rgb(172, 150, 80), rgb(186, 164, 94) }
+local GRAVEL = { rgb(112, 100, 84), rgb(124, 112, 94), rgb(136, 124, 104) }
+local DIRT = { rgb(104, 78, 54), rgb(118, 90, 62), rgb(130, 100, 70) }
+local SAND = { rgb(196, 160, 100), rgb(210, 176, 114), rgb(222, 190, 128) }
+local WATER = { rgb(44, 92, 176), rgb(52, 104, 188), rgb(60, 116, 198) }
+local ROCK = { rgb(70, 52, 40), rgb(88, 68, 52), rgb(106, 84, 64), rgb(126, 102, 78), rgb(148, 124, 98) }
+local FLOWERS = { rgb(240, 236, 220), rgb(240, 200, 80), rgb(220, 120, 160) }
+
+local function clamp01(v: number): number
+	return math.clamp(v, 0, 0.999)
+end
 
 local function terrainPixel(code: string, px: number, py: number): RGB
-	if code == "G" then
-		local n = math.noise(px / 9, py / 9, 0.37) * 0.9 + math.noise(px / 3.5, py / 3.5, 4.1) * 0.35
-		local v = math.clamp(n + 0.5 + (hash(px, py, 1) - 0.5) * 0.25, 0, 0.999)
-		local c = pick(GRASS, v)
+	if code == "G" or code == "K" then
+		local n = math.noise(px / 10, py / 10, 0.37) * 0.8 + math.noise(px / 4, py / 4, 4.1) * 0.35
+		local c = pick(GRASS, clamp01(n + 0.5 + (hash(px, py, 1) - 0.5) * 0.2))
 		-- little grass blades: a lighter pixel with a darker one under it
-		if hash(px, py, 2) < 0.05 then
+		if hash(px, py, 2) < 0.06 then
 			c = GRASS[4]
-		elseif hash(px, py - 1, 2) < 0.05 then
+		elseif hash(px, py - 1, 2) < 0.06 then
 			c = GRASS[1]
 		end
 		return c
-	elseif code == "S" then
-		local v = math.clamp(math.noise(px / 6, py / 6, 1.7) + 0.5 + (hash(px, py, 3) - 0.5) * 0.3, 0, 0.999)
-		local c = pick(SAND, v)
-		if hash(px, py, 4) < 0.025 then
-			c = rgb(196, 168, 116)
+	elseif code == "Y" then
+		local n = math.noise(px / 9, py / 9, 1.2) * 0.8 + math.noise(px / 3, py / 3, 2.2) * 0.3
+		local c = pick(DRY, clamp01(n + 0.5 + (hash(px, py, 11) - 0.5) * 0.2))
+		-- dry grass strokes: short vertical lines
+		if hash(px, py // 3, 12) < 0.08 then
+			c = if py % 3 ~= 0 then DRY[1] else DRY[4]
 		end
 		return c
 	elseif code == "D" then
-		local v = math.clamp(math.noise(px / 5, py / 5, 2.9) + 0.5 + (hash(px, py, 5) - 0.5) * 0.3, 0, 0.999)
-		local c = pick(DIRT, v)
-		-- pebbles: light pixel with a shadow underneath
-		if hash(px, py, 6) < 0.03 then
-			c = rgb(186, 182, 176)
-		elseif hash(px, py - 1, 6) < 0.03 then
-			c = rgb(104, 84, 68)
+		local c = pick(GRAVEL, clamp01(math.noise(px / 6, py / 6, 2.9) + 0.5 + (hash(px, py, 5) - 0.5) * 0.3))
+		if hash(px // 2, py // 2, 6) < 0.12 then
+			-- 2x2 pebble: light top-left, dark bottom-right
+			local a, b = px % 2, py % 2
+			c = if a == 0 and b == 0 then rgb(168, 158, 140) elseif a + b == 1 then rgb(150, 140, 124) else rgb(86, 76, 64)
 		end
 		return c
-	else -- water
-		local v = math.clamp(math.noise(px / 10, py / 10, 3.3) + 0.55, 0, 0.999)
-		local c = pick(WATER, v)
-		-- short horizontal wave glints
-		local wave = math.sin(px * 0.55 + math.noise(px / 7, py / 7, 9.1) * 5 + py * 1.3)
-		if wave > 0.93 and hash(px // 3, py, 7) < 0.5 then
-			c = rgb(150, 206, 240)
+	elseif code == "R" then
+		local c = pick(DIRT, clamp01(math.noise(px / 7, py / 7, 3.9) + 0.5 + (hash(px, py, 13) - 0.5) * 0.3))
+		if hash(px, py, 14) < 0.03 then
+			c = rgb(146, 118, 88)
+		end
+		return c
+	elseif code == "S" then
+		local c = pick(SAND, clamp01(math.noise(px / 6, py / 6, 1.7) + 0.5 + (hash(px, py, 3) - 0.5) * 0.3))
+		if hash(px, py, 4) < 0.03 then
+			c = rgb(176, 142, 88)
 		end
 		return c
 	end
+	-- water
+	local c = pick(WATER, clamp01(math.noise(px / 12, py / 12, 3.3) + 0.5))
+	local wave = math.sin(px * 0.45 + math.noise(px / 8, py / 8, 9.1) * 6 + py * 1.1)
+	if wave > 0.94 and hash(px // 3, py, 7) < 0.5 then
+		c = rgb(108, 160, 224)
+	end
+	return c
 end
 
--- How far (in pixels) a higher terrain layer spills over its edge: 1..7, wobbly.
+-- How far (in pixels) a higher terrain layer spills over its edge, wobbly.
 local function edgeBand(px: number, py: number): number
-	return 4 + math.noise(px / 5, py / 5, 6.6) * 5 + math.noise(px / 2, py / 2, 8.8) * 1.5
+	return 3.5 + math.noise(px / 5, py / 5, 6.6) * 4 + math.noise(px / 2, py / 2, 8.8) * 1.2
 end
 
 local function terrainAt(view: MapView, x: number, y: number): string
@@ -222,80 +206,91 @@ local function terrainAt(view: MapView, x: number, y: number): string
 	return view.Terrain[GridMath.toIndex(x, y)]
 end
 
--- One terrain pixel with soft, irregular edges where a higher terrain layer (grass
--- over rocky ground over sand over water) meets a lower one.
+local function layerOf(code: string): number
+	local def = GameConfig.Terrain[code]
+	return if def then def.Layer else 0
+end
+
+-- distance from a tile-local pixel to the edge / corner shared with neighbour (dx, dy)
+local function edgeDistance(lx: number, ly: number, dx: number, dy: number): number
+	local ex = if dx < 0 then lx elseif dx > 0 then T - 1 - lx else 0
+	local ey = if dy < 0 then ly elseif dy > 0 then T - 1 - ly else 0
+	return if dx ~= 0 and dy ~= 0 then math.max(ex, ey) elseif dx ~= 0 then ex else ey
+end
+
+-- One terrain pixel with soft, irregular edges where a higher terrain layer overhangs
+-- a lower one (grass over dry grass over gravel over dirt over sand over water).
+-- Cliffs are drawn separately, so they never bleed into their neighbours.
 local function blendedTerrain(view: MapView, x: number, y: number, lx: number, ly: number, uniform: boolean): RGB
 	local px, py = x * T + lx, y * T + ly
 	local own = terrainAt(view, x, y)
 	if uniform then
 		return terrainPixel(own, px, py) -- fast path: all neighbours share this terrain
 	end
-	local ownLayer = GameConfig.Terrain[own].Layer
+	local ownLayer = layerOf(own)
+	local band = edgeBand(px, py)
 	local best: string? = nil
 	local bestDepth = 99
-
+	local nearest = 99
 	for dy = -1, 1 do
 		for dx = -1, 1 do
 			if dx ~= 0 or dy ~= 0 then
 				local other = terrainAt(view, x + dx, y + dy)
-				if other ~= own and GameConfig.Terrain[other].Layer > ownLayer then
-					-- distance from this pixel to the shared edge / corner
-					local ex = if dx < 0 then lx elseif dx > 0 then T - 1 - lx else 0
-					local ey = if dy < 0 then ly elseif dy > 0 then T - 1 - ly else 0
-					local d = if dx ~= 0 and dy ~= 0 then math.max(ex, ey) elseif dx ~= 0 then ex else ey
-					local band = edgeBand(px, py)
+				if other ~= own and other ~= "K" and layerOf(other) > ownLayer then
+					local d = edgeDistance(lx, ly, dx, dy)
 					if d < band and d < bestDepth then
 						best = other
 						bestDepth = d
 					end
-				end
-			end
-		end
-	end
-
-	if best then
-		return terrainPixel(best, px, py)
-	end
-
-	local c = terrainPixel(own, px, py)
-	if own == "W" then
-		-- foam and shallows along the shore
-		local nearest = 99
-		for dy = -1, 1 do
-			for dx = -1, 1 do
-				if (dx ~= 0 or dy ~= 0) and terrainAt(view, x + dx, y + dy) ~= "W" then
-					local ex = if dx < 0 then lx elseif dx > 0 then T - 1 - lx else 0
-					local ey = if dy < 0 then ly elseif dy > 0 then T - 1 - ly else 0
-					local d = if dx ~= 0 and dy ~= 0 then math.max(ex, ey) elseif dx ~= 0 then ex else ey
-					-- the land's soft edge eats into this water tile, so measure past it
-					local band = edgeBand(px, py)
 					nearest = math.min(nearest, d - band)
 				end
 			end
 		end
+	end
+	if best then
+		return terrainPixel(best, px, py)
+	end
+	local c = terrainPixel(own, px, py)
+	if own == "W" then
+		-- dark wet edge right at the bank, lighter shallows just past it
 		if nearest < 1 then
-			c = FOAM
-		elseif nearest < 3 then
-			c = mix(c, SHALLOW, 0.55)
+			c = rgb(30, 62, 122)
+		elseif nearest < 2.5 then
+			c = mix(c, rgb(96, 156, 220), 0.5)
 		end
-	else
-		-- a slightly darker lip just below a higher layer's edge gives depth
-		for dy = -1, 1 do
-			for dx = -1, 1 do
-				if (dx ~= 0 or dy ~= 0) then
-					local other = terrainAt(view, x + dx, y + dy)
-					if other ~= own and GameConfig.Terrain[other].Layer > ownLayer then
-						local ex = if dx < 0 then lx elseif dx > 0 then T - 1 - lx else 0
-						local ey = if dy < 0 then ly elseif dy > 0 then T - 1 - ly else 0
-						local d = if dx ~= 0 and dy ~= 0 then math.max(ex, ey) elseif dx ~= 0 then ex else ey
-						local band = edgeBand(px, py)
-						if d < band + 1 then
-							c = mul(c, 0.86)
-						end
-					end
-				end
+	elseif nearest < 1.5 then
+		c = mul(c, 0.82) -- darker lip just below a higher layer's edge gives depth
+	end
+	return c
+end
+
+-- Cliff tiles: a rock face (rim on top, cracked vertical columns) where the ground
+-- drops to the south, rubbly rock on the other plateau edges.
+local function cliffPixel(view: MapView, x: number, y: number, lx: number, ly: number): RGB
+	local px, py = x * T + lx, y * T + ly
+	local face = terrainAt(view, x, y + 1) ~= "K"
+	if face then
+		if ly < 3 then
+			if ly == 0 then
+				return ROCK[5]
 			end
+			return pick({ ROCK[3], ROCK[4], ROCK[5] }, clamp01(0.6 + (hash(px, py, 90) - 0.5) * 0.4))
 		end
+		local column = (px + math.floor(math.noise(py / 6, px / 6, 4) * 4)) % 5
+		local c = pick(ROCK, clamp01(0.55 - (ly / 16) * 0.35 + (hash(px // 2, py // 3, 91) - 0.5) * 0.3))
+		if column == 0 then
+			c = ROCK[1]
+		elseif column == 1 then
+			c = mul(c, 1.12)
+		end
+		if ly >= 14 then
+			c = mul(c, 0.8)
+		end
+		return c
+	end
+	local c = pick({ ROCK[2], ROCK[3], ROCK[4], ROCK[5] }, clamp01(math.noise(px / 4, py / 4, 5.5) + 0.5 + (hash(px, py, 92) - 0.5) * 0.3))
+	if hash(px // 3, py // 3, 93) < 0.25 then
+		c = mul(c, 1.18)
 	end
 	return c
 end
@@ -313,29 +308,67 @@ local function cached(key: string, build: () -> Sprite): Sprite
 	return s
 end
 
-local function trunk(s: Sprite, top: number, bottom: number)
-	local bark = { rgb(84, 56, 36), rgb(112, 76, 48), rgb(140, 98, 62) }
-	for y = top, bottom do
-		for x = 6, 9 do
-			local c = if x == 6 then bark[3] elseif x == 9 then bark[1] else bark[2]
-			if hash(x, y, 31) < 0.15 then
-				c = bark[1]
+-- Solid 1px outline in one colour (the user's art uses a dark brown outline).
+local function outlineWith(s: Sprite, c: RGB)
+	local adds: { { number } } = {}
+	for y = 0, s.H - 1 do
+		for x = 0, s.W - 1 do
+			if alphaAt(s, x, y) == 0 then
+				if alphaAt(s, x + 1, y) > 0 or alphaAt(s, x - 1, y) > 0 or alphaAt(s, x, y + 1) > 0 or alphaAt(s, x, y - 1) > 0 then
+					table.insert(adds, { x, y })
+				end
 			end
-			put(s, x, y, c)
 		end
 	end
-	put(s, 5, bottom, bark[2])
-	put(s, 10, bottom, bark[1])
+	for _, a in adds do
+		put(s, a[1], a[2], c)
+	end
 end
+
+local PINE = { rgb(26, 58, 40), rgb(34, 74, 48), rgb(46, 92, 58), rgb(64, 112, 68), rgb(86, 134, 80) }
+
+-- Dense dark pine: five jagged tiers on a short trunk, two tiles tall.
+local function pineTree(variant: number): Sprite
+	return cached("pine" .. variant, function()
+		local s = newSprite(16, 32)
+		for y = 26, 30 do
+			for x = 7, 9 do
+				put(s, x, y, if x == 9 then rgb(70, 46, 30) else rgb(96, 64, 40))
+			end
+		end
+		local tiers = { { 1, 8, 3.2 }, { 5, 13, 4.6 }, { 9, 18, 5.8 }, { 13, 23, 6.8 }, { 17, 27, 7.6 } }
+		for _, tier in tiers do
+			local top, bottom, half = tier[1], tier[2], tier[3]
+			for y = top, bottom do
+				local t = (y - top) / math.max(1, bottom - top)
+				local w = half * t + 0.8
+				for x = 0, 15 do
+					local dx = x + 0.5 - 8
+					local jag = y == bottom and x % 2 == 0
+					if math.abs(dx) <= w and not jag then
+						local l = 0.7 - dx / (w + 1) * 0.5 - t * 0.35 + (hash(x, y, 37 + variant) - 0.5) * 0.25
+						put(s, x, y, pick(PINE, clamp01(l)))
+					end
+				end
+			end
+			put(s, math.floor(8 - half * 0.6), bottom - 1, PINE[5]) -- lit tip on the left
+		end
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 14, 7, 2.5 }
+		return s
+	end)
+end
+
+local OAK = { rgb(48, 78, 34), rgb(66, 98, 40), rgb(88, 120, 48), rgb(112, 142, 60), rgb(140, 164, 76) }
 
 local function oakTree(variant: number): Sprite
 	return cached("oak" .. variant, function()
 		local s = newSprite(16, 30)
-		trunk(s, 19, 29)
-		local warm = variant == 2
-		local tones = if warm
-			then { rgb(56, 96, 40), rgb(82, 128, 46), rgb(118, 160, 56), rgb(164, 194, 82) }
-			else { rgb(34, 92, 50), rgb(50, 120, 58), rgb(78, 152, 68), rgb(124, 188, 86) }
+		for y = 19, 29 do
+			for x = 6, 9 do
+				put(s, x, y, if x == 9 then rgb(74, 50, 32) else rgb(98, 66, 42))
+			end
+		end
 		local blobs = { { 8, 10, 7 }, { 4, 14, 4.5 }, { 12, 14, 4.5 }, { 8, 5, 5 }, { 8, 16, 5 } }
 		for y = 0, 22 do
 			for x = 0, 15 do
@@ -348,95 +381,73 @@ local function oakTree(variant: number): Sprite
 					end
 				end
 				if inside then
-					local nx, ny = (x + 0.5 - 8) / 8, (y + 0.5 - 11) / 10
-					local l = light(nx, ny) + (hash(x // 2, y // 2, 32 + variant) - 0.5) * 0.35
-					put(s, x, y, pick(tones, math.clamp(l, 0, 0.999)))
+					local l = light((x + 0.5 - 8) / 8, (y + 0.5 - 11) / 10) + (hash(x // 2, y // 2, 32 + variant) - 0.5) * 0.35
+					put(s, x, y, pick(OAK, clamp01(l)))
 				end
 			end
 		end
-		-- leafy highlights clusters
-		for i = 1, 6 do
-			local x, y = 3 + math.floor(hash(i, variant, 33) * 9), 3 + math.floor(hash(i, variant, 34) * 9)
-			put(s, x, y, tones[4])
-			put(s, x + 1, y, tones[3])
-		end
-		if variant == 3 then -- some oaks carry little red fruit
-			for i = 1, 4 do
-				put(s, 3 + math.floor(hash(i, 9, 35) * 10), 8 + math.floor(hash(i, 9, 36) * 8), rgb(214, 60, 60))
-			end
-		end
-		outline(s)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 13, 7, 3 }
 		return s
 	end)
 end
 
-local function pineTree(variant: number): Sprite
-	return cached("pine" .. variant, function()
-		local s = newSprite(16, 30)
-		trunk(s, 23, 29)
-		local tones = if variant == 2
-			then { rgb(30, 74, 66), rgb(40, 100, 84), rgb(58, 128, 98), rgb(96, 160, 116) }
-			else { rgb(28, 80, 58), rgb(38, 106, 70), rgb(56, 134, 84), rgb(94, 168, 102) }
-		local tiers = { { 1, 9, 4 }, { 6, 15, 6 }, { 11, 21, 7 }, { 16, 25, 7.5 } } -- topY, bottomY, halfWidth
-		for _, tier in tiers do
-			local top, bottom, half = tier[1], tier[2], tier[3]
-			for y = top, bottom do
-				local t = (y - top) / math.max(1, bottom - top)
-				local w = half * t + 0.6
-				for x = 0, 15 do
-					local dx = x + 0.5 - 8
-					if math.abs(dx) <= w then
-						local l = 0.62 - dx / (w + 1) * 0.45 - t * 0.25 + (hash(x, y, 37) - 0.5) * 0.25
-						put(s, x, y, pick(tones, math.clamp(l, 0, 0.999)))
-					end
-				end
+local BUSH = { rgb(30, 60, 34), rgb(40, 78, 40), rgb(54, 98, 48), rgb(72, 118, 58) }
+
+-- Round shrub; with berries it is a berry bush, without it is a thicket.
+local function bush(berries: boolean): Sprite
+	return cached(if berries then "berrybush" else "thicket", function()
+		local s = newSprite(16, 16)
+		for _, b in { { 5, 9, 4.5 }, { 11, 9, 4.5 }, { 8, 6, 4.8 }, { 8, 11, 4.5 } } do
+			fillEllipse(s, b[1], b[2], b[3], b[3] * 0.9, function(x, y, nx, ny)
+				return pick(BUSH, clamp01(light(nx, ny) + (hash(x // 2, y // 2, 50) - 0.5) * 0.5))
+			end)
+		end
+		if berries then
+			for i = 1, 7 do
+				local x = 3 + math.floor(hash(i, 1, 51) * 10)
+				local y = 4 + math.floor(hash(i, 2, 51) * 8)
+				put(s, x, y, rgb(196, 42, 62))
+				put(s, x + 1, y, rgb(140, 26, 44))
+				put(s, x, y - 1, rgb(250, 140, 150))
 			end
 		end
-		outline(s)
-		s.Shadow = { 8, 13, 6, 3 }
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 13, 7, 2.2 }
 		return s
 	end)
 end
 
-local STONE = { rgb(92, 94, 108), rgb(124, 126, 138), rgb(156, 158, 168), rgb(192, 194, 202) }
+local STONE = { rgb(90, 84, 76), rgb(118, 110, 98), rgb(146, 138, 124), rgb(176, 168, 152) }
 
 local function boulder(variant: number): Sprite
 	return cached("boulder" .. variant, function()
 		local s = newSprite(16, 16)
-		fillEllipse(s, 8, 9.5, 6.5, 5.2, function(x, y, nx, ny)
-			local l = light(nx, ny) + (hash(x, y, 40 + variant) - 0.5) * 0.2
-			return pick(STONE, math.clamp(l, 0, 0.999))
-		end)
-		if variant ~= 2 then
-			fillEllipse(s, 12, 11.5, 3, 2.6, function(x, y, nx, ny)
-				return pick(STONE, math.clamp(light(nx, ny) - 0.1, 0, 0.999))
+		local stones = if variant == 1
+			then { { 7, 9.5, 5.5, 4.5 }, { 12, 11.5, 3.2, 2.8 }, { 3.5, 12, 2.6, 2.2 } }
+			else { { 8, 9, 6, 5 }, { 4, 12.5, 2.6, 2.2 } }
+		for _, st in stones do
+			fillEllipse(s, st[1], st[2], st[3], st[4], function(x, y, nx, ny)
+				return pick(STONE, clamp01(light(nx, ny) + (hash(x, y, 40 + variant) - 0.5) * 0.15))
 			end)
 		end
-		-- crack
-		put(s, 7, 8, STONE[1])
-		put(s, 8, 9, STONE[1])
-		put(s, 8, 10, STONE[1])
-		-- moss
-		put(s, 5, 6, rgb(98, 150, 70))
-		put(s, 6, 6, rgb(80, 132, 60))
-		outline(s, 0.45)
-		s.Shadow = { 8, 13, 7, 2.5 }
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 13.5, 7, 2 }
 		return s
 	end)
 end
 
+-- Mana crystal cluster. Cyan to match the user's Mana Crystal icon.
 local function manaCrystal(): Sprite
 	return cached("mana", function()
-		local s = newSprite(16, 22)
-		local dark, mid, light2, glint = rgb(40, 110, 190), rgb(70, 170, 230), rgb(130, 224, 248), rgb(236, 252, 255)
+		local s = newSprite(16, 16)
+		local dark, mid, lit, glint = rgb(30, 100, 150), rgb(60, 160, 210), rgb(120, 214, 240), rgb(226, 250, 255)
 		local function shard(cx: number, top: number, bottom: number, half: number)
 			for y = top, bottom do
 				local t = (y - top) / math.max(1, bottom - top)
-				local w = if t < 0.3 then half * (t / 0.3) else half
+				local w = half * math.min(1, t / 0.35)
 				for x = math.floor(cx - w), math.ceil(cx + w) - 1 do
-					local left = x + 0.5 < cx
-					put(s, x, y, if left then light2 else mid)
+					put(s, x, y, if x + 0.5 < cx then lit else mid)
 				end
 				if w >= 1 then
 					put(s, math.floor(cx + w) - 1, y, dark)
@@ -444,40 +455,10 @@ local function manaCrystal(): Sprite
 			end
 			put(s, math.floor(cx) - 1, top + 2, glint)
 		end
-		-- rocky base
-		fillEllipse(s, 8, 19, 6.5, 2.6, function(x, y, nx, ny)
-			return pick(STONE, math.clamp(light(nx, ny), 0, 0.999))
-		end)
-		shard(4.5, 10, 19, 2)
-		shard(12, 8, 19, 2.2)
-		shard(8, 2, 19, 2.8)
-		outline(s, 0.5)
-		-- sparkles (after outline so they float)
-		put(s, 1, 6, glint)
-		put(s, 14, 3, glint)
-		put(s, 13, 13, light2)
-		s.Shadow = { 8, 13, 6.5, 2.2 }
-		return s
-	end)
-end
-
-local function berryBush(): Sprite
-	return cached("berry", function()
-		local s = newSprite(16, 16)
-		local tones = { rgb(36, 96, 52), rgb(52, 124, 60), rgb(76, 150, 70), rgb(110, 176, 84) }
-		fillEllipse(s, 8, 9, 6.8, 5.6, function(x, y, nx, ny)
-			local l = light(nx, ny) + (hash(x // 2, y // 2, 50) - 0.5) * 0.4
-			return pick(tones, math.clamp(l, 0, 0.999))
-		end)
-		for i = 1, 7 do
-			local x = 3 + math.floor(hash(i, 1, 51) * 10)
-			local y = 5 + math.floor(hash(i, 2, 51) * 7)
-			put(s, x, y, rgb(200, 40, 70))
-			put(s, x + 1, y, rgb(150, 24, 50))
-			put(s, x, y - 1, rgb(255, 150, 170))
-		end
-		outline(s)
-		s.Shadow = { 8, 13, 7, 2.5 }
+		shard(5, 7, 13, 1.6)
+		shard(11, 6, 13, 1.8)
+		shard(8, 2, 13, 2.3)
+		outlineWith(s, rgb(16, 40, 60))
 		return s
 	end)
 end
@@ -485,9 +466,9 @@ end
 local function reeds(): Sprite
 	return cached("reeds", function()
 		local s = newSprite(16, 18)
-		local stalk, stalkDark, head = rgb(150, 176, 80), rgb(104, 136, 58), rgb(122, 80, 46)
+		local stalk, stalkDark, head = rgb(118, 150, 64), rgb(84, 116, 48), rgb(110, 72, 40)
 		for i = 0, 6 do
-			local x = 2 + i * 2 + (if i % 2 == 0 then 0 else 1)
+			local x = 2 + i * 2 + i % 2
 			local h = 8 + math.floor(hash(i, 3, 52) * 7)
 			for y = 17 - h, 17 do
 				put(s, x, y, if y % 3 == 0 then stalkDark else stalk)
@@ -499,7 +480,7 @@ local function reeds(): Sprite
 				put(s, x - 1, 17 - h + 2, stalk) -- leaf
 			end
 		end
-		outline(s, 0.5)
+		outlineWith(s, rgb(30, 40, 20))
 		return s
 	end)
 end
@@ -507,16 +488,15 @@ end
 local function clayDeposit(): Sprite
 	return cached("clay", function()
 		local s = newSprite(16, 16)
-		local tones = { rgb(150, 82, 54), rgb(184, 106, 70), rgb(206, 132, 92), rgb(228, 164, 124) }
+		local tones = { rgb(120, 70, 46), rgb(150, 90, 58), rgb(174, 112, 74), rgb(196, 138, 98) }
 		fillEllipse(s, 8, 10, 6.8, 4, function(x, y, nx, ny)
-			return pick(tones, math.clamp(light(nx, ny) + (hash(x, y, 53) - 0.5) * 0.2, 0, 0.999))
+			return pick(tones, clamp01(light(nx, ny) + (hash(x, y, 53) - 0.5) * 0.2))
 		end)
 		fillEllipse(s, 9, 10.5, 2.4, 1.3, function()
-			return rgb(110, 60, 40)
+			return rgb(90, 52, 34)
 		end)
-		put(s, 5, 8, rgb(246, 210, 180)) -- wet shine
-		put(s, 6, 8, rgb(236, 190, 160))
-		outline(s, 0.5)
+		put(s, 5, 8, rgb(224, 180, 150)) -- wet shine
+		outlineWith(s, OUTLINE)
 		return s
 	end)
 end
@@ -541,7 +521,7 @@ local function bed(): Sprite
 				put(s, x, y, c)
 			end
 		end
-		outline(s)
+		outlineWith(s, OUTLINE)
 		return s
 	end)
 end
@@ -576,7 +556,7 @@ local function wall(kind: string): Sprite
 				end
 			end
 		end
-		outline(s, 0.5)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 15, 8, 1.5 }
 		return s
 	end)
@@ -599,7 +579,7 @@ local function workbench(): Sprite
 		put(s, 2, 6, WOOD[1])
 		fillRect(s, 10, 5, 1, 4, WOOD[1]) -- hammer
 		fillRect(s, 9, 5, 3, 1, rgb(120, 124, 134))
-		outline(s)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 15, 7, 1.5 }
 		return s
 	end)
@@ -621,7 +601,7 @@ local function hearth(): Sprite
 		for i, p in flame do
 			put(s, p[1], p[2], if i < 4 then rgb(255, 236, 140) elseif i < 10 then rgb(255, 170, 50) else rgb(230, 90, 40))
 		end
-		outline(s, 0.5)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 14, 7.5, 2 }
 		return s
 	end)
@@ -640,7 +620,7 @@ local function dryingRack(): Sprite
 			fillRect(s, x, 7, 2, 3, if i % 2 == 0 then rgb(110, 150, 70) else rgb(150, 170, 200))
 			fillRect(s, x, 12, 2, 4, if i % 2 == 0 then rgb(190, 60, 70) else rgb(170, 110, 60))
 		end
-		outline(s)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 15, 8, 1.5 }
 		return s
 	end)
@@ -664,7 +644,7 @@ local function kiln(): Sprite
 			end
 			return if y < 17 then rgb(255, 200, 80) else rgb(240, 110, 40)
 		end)
-		outline(s, 0.5)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 15, 8, 1.8 }
 		return s
 	end)
@@ -683,7 +663,7 @@ local function altar(): Sprite
 		fillEllipse(s, 8, 6, 3, 4.2, function(_, _, nx, ny) -- floating crystal
 			return if nx < 0 then rgb(214, 170, 255) else rgb(140, 90, 210)
 		end)
-		outline(s, 0.45)
+		outlineWith(s, OUTLINE)
 		put(s, 2, 4, rgb(240, 220, 255))
 		put(s, 13, 8, rgb(240, 220, 255))
 		s.Shadow = { 8, 15, 8, 1.6 }
@@ -714,13 +694,100 @@ local function tradePost(): Sprite
 		put(s, 8, 16, rgb(110, 220, 245))
 		put(s, 11, 16, rgb(250, 214, 92))
 		put(s, 10, 16, rgb(250, 214, 92))
-		outline(s)
+		outlineWith(s, OUTLINE)
 		s.Shadow = { 8, 15, 8, 1.6 }
 		return s
 	end)
 end
 
+local CANVAS = { rgb(150, 130, 96), rgb(184, 164, 124), rgb(212, 194, 154) }
+
+local function tent(): Sprite
+	return cached("Tent", function()
+		local s = newSprite(16, 26)
+		for y = 3, 24 do
+			local t = (y - 3) / 21
+			local w = 1 + t * 7.4
+			for x = 0, 15 do
+				local dx = x + 0.5 - 8
+				if math.abs(dx) <= w then
+					local c = if dx < -1 then CANVAS[3] elseif dx < 1.5 then CANVAS[2] else CANVAS[1]
+					if y % 5 == 0 and math.abs(dx) > 1.5 then
+						c = mul(c, 0.9)
+					end
+					put(s, x, y, c)
+				end
+			end
+		end
+		for y = 14, 24 do -- door flap
+			local w = (y - 14) / 10 * 2.8
+			for x = 0, 15 do
+				if math.abs(x + 0.5 - 8) <= w then
+					put(s, x, y, rgb(58, 42, 30))
+				end
+			end
+		end
+		for y = 0, 3 do
+			put(s, 8, y, WOOD[2])
+		end
+		put(s, 7, 0, rgb(176, 60, 48)) -- little pennant
+		put(s, 6, 0, rgb(176, 60, 48))
+		put(s, 6, 1, rgb(150, 48, 40))
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 24, 8, 1.6 }
+		return s
+	end)
+end
+
+local function campfire(): Sprite
+	return cached("Campfire", function()
+		local s = newSprite(16, 20)
+		fillEllipse(s, 8, 14, 6.5, 4, function(x, y, nx, ny)
+			if nx * nx + ny * ny > 0.4 then
+				return pick(STONE, clamp01(light(nx, ny) + (hash(x // 2, y, 60) - 0.5) * 0.4))
+			end
+			return rgb(52, 36, 30)
+		end)
+		fillRect(s, 5, 13, 6, 2, WOOD[2])
+		put(s, 5, 13, WOOD[4])
+		local flame = {
+			{ 8, 7, 255, 240, 150 }, { 7, 8, 255, 220, 110 }, { 8, 8, 255, 230, 120 }, { 9, 9, 255, 180, 60 },
+			{ 7, 9, 255, 190, 70 }, { 8, 9, 255, 210, 90 }, { 6, 10, 240, 120, 40 }, { 7, 10, 255, 170, 50 },
+			{ 8, 10, 255, 170, 50 }, { 9, 10, 250, 140, 40 }, { 10, 11, 220, 90, 30 }, { 6, 11, 230, 100, 30 },
+			{ 7, 11, 250, 150, 40 }, { 8, 11, 250, 150, 40 }, { 9, 11, 240, 120, 40 }, { 7, 12, 220, 90, 30 },
+			{ 8, 12, 220, 90, 30 },
+		}
+		for _, f in flame do
+			put(s, f[1], f[2], { f[3], f[4], f[5] })
+		end
+		outlineWith(s, OUTLINE)
+		for i, p in { { 8, 4 }, { 9, 3 }, { 9, 2 }, { 8, 1 }, { 9, 0 } } do -- smoke
+			put(s, p[1], p[2], if i % 2 == 0 then rgb(180, 180, 186) else rgb(150, 150, 156))
+		end
+		return s
+	end)
+end
+
+local function chest(): Sprite
+	return cached("Chest", function()
+		local s = newSprite(16, 16)
+		fillRect(s, 2, 4, 12, 10, WOOD[3])
+		fillRect(s, 2, 4, 12, 4, WOOD[4])
+		fillRect(s, 2, 8, 12, 1, WOOD[1])
+		for _, x in { 4, 11 } do
+			fillRect(s, x, 4, 1, 10, rgb(90, 86, 84))
+		end
+		fillRect(s, 7, 8, 2, 2, rgb(220, 190, 90))
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 13.5, 7, 1.5 }
+		return s
+	end)
+end
+
 local BUILDING_SPRITES: { [string]: () -> Sprite } = {
+	Tent = tent,
+	Campfire = campfire,
+	Chest = chest,
 	Bed = bed,
 	WoodWall = function()
 		return wall("Wood")
@@ -746,13 +813,15 @@ local function resourceSprite(code: string, x: number, y: number): Sprite?
 	if code == "T" then
 		return oakTree(variant)
 	elseif code == "P" then
-		return pineTree(if variant == 2 then 2 else 1)
+		return pineTree(variant)
 	elseif code == "B" then
-		return boulder(if variant == 2 then 2 else 1)
+		return boulder(if variant < 3 then 1 else 2)
 	elseif code == "m" then
 		return manaCrystal()
 	elseif code == "b" then
-		return berryBush()
+		return bush(true)
+	elseif code == "u" then
+		return bush(false)
 	elseif code == "r" then
 		return reeds()
 	elseif code == "c" then
@@ -833,8 +902,39 @@ local SACK = {
 	".####.",
 }
 
+-- Draws a (shrunk) icon from the user's art onto the tile, bottom-centred at (cx, by).
+local function stampIcon(out: buffer, icon: UserArt.Sprite, cx: number, by: number)
+	local ox, oy = cx - icon.W // 2, by - icon.H + 1
+	for sy = 0, icon.H - 1 do
+		for sx = 0, icon.W - 1 do
+			local tx, ty = ox + sx, oy + sy
+			local so = (sy * icon.W + sx) * 4
+			if tx >= 0 and ty >= 0 and tx < T and ty < T and buffer.readu8(icon.Buf, so + 3) > 0 then
+				local o = (ty * T + tx) * 4
+				buffer.writeu8(out, o, buffer.readu8(icon.Buf, so))
+				buffer.writeu8(out, o + 1, buffer.readu8(icon.Buf, so + 1))
+				buffer.writeu8(out, o + 2, buffer.readu8(icon.Buf, so + 2))
+			end
+		end
+	end
+end
+
 local function drawGround(out: buffer, item: string, count: number)
 	local def = ItemsConfig.Items[item]
+	local icon = if def and def.Icon then UserArt.groundIcon(def.Icon) else nil
+	if icon then
+		-- soft shadow, then one icon (two overlapping for a bigger pile)
+		for lx = 3, 12 do
+			darken(out, lx, 14, 0.75)
+		end
+		if count >= 6 then
+			stampIcon(out, icon, 6, 13)
+			stampIcon(out, icon, 10, 14)
+		else
+			stampIcon(out, icon, 8, 14)
+		end
+		return
+	end
 	local base = if def then fromColor3(def.Color) else rgb(200, 200, 200)
 	local piles = if count >= 6 then 2 else 1
 	for p = 1, piles do
@@ -864,70 +964,66 @@ function PixelArt.composeTile(view: MapView, x: number, y: number): buffer
 	local out = buffer.create(T * T * 4)
 	local index = GridMath.toIndex(x, y)
 
+	local function set(lx: number, ly: number, c: RGB)
+		local o = (ly * T + lx) * 4
+		buffer.writeu8(out, o, math.clamp(math.floor(c[1]), 0, 255))
+		buffer.writeu8(out, o + 1, math.clamp(math.floor(c[2]), 0, 255))
+		buffer.writeu8(out, o + 2, math.clamp(math.floor(c[3]), 0, 255))
+		buffer.writeu8(out, o + 3, 255)
+	end
+
 	-- 1. terrain
 	local own = terrainAt(view, x, y)
-	local uniform = true
-	for dy = -1, 1 do
-		for dx = -1, 1 do
-			if terrainAt(view, x + dx, y + dy) ~= own then
-				uniform = false
+	if own == "K" then
+		for ly = 0, T - 1 do
+			for lx = 0, T - 1 do
+				set(lx, ly, cliffPixel(view, x, y, lx, ly))
 			end
 		end
-	end
-	for ly = 0, T - 1 do
-		for lx = 0, T - 1 do
-			local c = blendedTerrain(view, x, y, lx, ly, uniform)
-			local o = (ly * T + lx) * 4
-			buffer.writeu8(out, o, math.clamp(math.floor(c[1]), 0, 255))
-			buffer.writeu8(out, o + 1, math.clamp(math.floor(c[2]), 0, 255))
-			buffer.writeu8(out, o + 2, math.clamp(math.floor(c[3]), 0, 255))
-			buffer.writeu8(out, o + 3, 255)
+	else
+		local uniform = true
+		for dy = -1, 1 do
+			for dx = -1, 1 do
+				if terrainAt(view, x + dx, y + dy) ~= own then
+					uniform = false
+				end
+			end
 		end
-	end
-
-	-- 2. flowers on plain grass
-	if view.Terrain[index] == "G" and view.Resources[index] == EMPTY and view.BuildingAt[index] == nil then
-		if hash(x, y, 80) < 0.22 then
-			local count = 1 + math.floor(hash(x, y, 81) * 3)
-			for i = 1, count do
-				local fx = 2 + math.floor(hash(x * 7 + i, y, 82) * 11)
-				local fy = 2 + math.floor(hash(x, y * 7 + i, 83) * 11)
-				local petal = FLOWERS[1 + math.floor(hash(x + i, y + i, 84) * #FLOWERS)]
-				local o = (fy * T + fx) * 4
-				buffer.writeu8(out, o, 250)
-				buffer.writeu8(out, o + 1, 220)
-				buffer.writeu8(out, o + 2, 80)
-				for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
-					local px, py = fx + d[1], fy + d[2]
-					local po = (py * T + px) * 4
-					buffer.writeu8(out, po, petal[1])
-					buffer.writeu8(out, po + 1, petal[2])
-					buffer.writeu8(out, po + 2, petal[3])
+		for ly = 0, T - 1 do
+			for lx = 0, T - 1 do
+				set(lx, ly, blendedTerrain(view, x, y, lx, ly, uniform))
+			end
+		end
+		-- a cliff face just north casts a short shadow onto this tile
+		if terrainAt(view, x, y - 1) == "K" then
+			for ly = 0, 2 do
+				for lx = 0, T - 1 do
+					darken(out, lx, ly, 0.6 + ly * 0.12)
 				end
 			end
 		end
 	end
 
-	-- grass tufts
-	if view.Terrain[index] == "G" and view.Resources[index] == EMPTY and view.BuildingAt[index] == nil then
-		for k = 1, 2 do
-			if hash(x, y, 85 + k) < 0.35 then
+	-- 2. grass tufts and the odd flower on plain grass / dry grass
+	local plain = view.Resources[index] == EMPTY and view.BuildingAt[index] == nil and view.Ground[index] == nil
+	if plain and (own == "G" or own == "Y") then
+		local dark, lit = if own == "G" then GRASS[1] else DRY[1], if own == "G" then GRASS[4] else DRY[4]
+		for k = 1, 3 do
+			if hash(x, y, 85 + k) < 0.45 then
 				local gx = 2 + math.floor(hash(x, y, 87 + k) * 11)
 				local gy = 4 + math.floor(hash(x, y, 89 + k) * 10)
-				local dark, lit = GRASS[1], GRASS[4]
-				local function set(px: number, py: number, c: RGB)
-					local o = (py * T + px) * 4
-					buffer.writeu8(out, o, c[1])
-					buffer.writeu8(out, o + 1, c[2])
-					buffer.writeu8(out, o + 2, c[3])
-				end
 				set(gx, gy, dark)
-				set(gx + 2, gy, dark)
 				set(gx + 1, gy, dark)
+				set(gx + 2, gy, dark)
 				set(gx, gy - 1, lit)
 				set(gx + 2, gy - 1, lit)
 				set(gx + 1, gy - 2, lit)
 			end
+		end
+		if own == "G" and hash(x, y, 80) < 0.08 then
+			local fx = 2 + math.floor(hash(x, y, 82) * 11)
+			local fy = 2 + math.floor(hash(x, y, 83) * 11)
+			set(fx, fy, FLOWERS[1 + math.floor(hash(x, y, 84) * #FLOWERS)])
 		end
 	end
 
@@ -1010,114 +1106,6 @@ function PixelArt.paletteFor(id: string): Palette
 		Hair = HAIR[1 + (seed // 7) % #HAIR],
 		Tunic = TUNIC[1 + (seed // 41) % #TUNIC],
 	}
-end
-
-PixelArt.ColonistFrames = 9 -- down x3, up x3, side x3 (idle, step A, step B)
-
--- 16x16 chibi villager. dir: "Down" | "Up" | "Side"; step: 0 idle, 1 / 2 walking.
-local function drawColonist(s: Sprite, ox: number, palette: Palette, dir: string, step: number)
-	local skin, hair, tunic = palette.Skin, palette.Hair, palette.Tunic
-	local tunicDark, pants, boots = mul(tunic, 0.72), rgb(84, 70, 60), rgb(60, 44, 34)
-	local bob = if step ~= 0 then 1 else 0
-	local function p(x: number, y: number, c: RGB)
-		put(s, ox + x, y + (if y < 13 then bob else 0), c)
-	end
-	-- head (rows 1-8)
-	for y = 1, 8 do
-		for x = 4, 11 do
-			local edge = (y == 1 or y == 8) and (x == 4 or x == 11)
-			if not edge then
-				p(x, y, skin)
-			end
-		end
-	end
-	-- hair
-	for x = 4, 11 do
-		p(x, 1, hair)
-		p(x, 2, hair)
-	end
-	if dir == "Up" then
-		for y = 3, 7 do
-			for x = 4, 11 do
-				p(x, y, hair)
-			end
-		end
-	elseif dir == "Side" then
-		for y = 3, 6 do
-			p(4, y, hair)
-			p(5, y, hair)
-		end
-		p(9, 5, rgb(40, 30, 30)) -- eye
-		p(11, 6, mul(skin, 0.9))
-	else
-		p(4, 3, hair)
-		p(11, 3, hair)
-		p(4, 4, hair)
-		p(11, 4, hair)
-		p(6, 5, rgb(40, 30, 30)) -- eyes
-		p(9, 5, rgb(40, 30, 30))
-		p(5, 6, rgb(240, 150, 140)) -- cheeks
-		p(10, 6, rgb(240, 150, 140))
-	end
-	-- body (rows 9-12)
-	for y = 9, 12 do
-		for x = 4, 11 do
-			p(x, y, if x >= 10 then tunicDark else tunic)
-		end
-	end
-	p(5, 12, rgb(120, 90, 60)) -- belt
-	p(6, 12, rgb(120, 90, 60))
-	p(7, 12, rgb(220, 190, 90))
-	p(8, 12, rgb(120, 90, 60))
-	p(9, 12, rgb(120, 90, 60))
-	-- arms
-	if dir ~= "Side" then
-		p(3, 10, skin)
-		p(12, 10, skin)
-		p(3, 9, tunic)
-		p(12, 9, tunicDark)
-	else
-		p(7, 10 + (if step == 1 then 1 else 0), skin)
-	end
-	-- legs (rows 13-15)
-	local leftY, rightY = 15, 15
-	if step == 1 then
-		leftY = 14
-	elseif step == 2 then
-		rightY = 14
-	end
-	for y = 13, leftY do
-		p(5, y, if y == leftY then boots else pants)
-		p(6, y, if y == leftY then boots else pants)
-	end
-	for y = 13, rightY do
-		p(9, y, if y == rightY then boots else pants)
-		p(10, y, if y == rightY then boots else pants)
-	end
-end
-
--- Builds the sprite strip for one colonist: 9 frames of 16x16 side by side.
-function PixelArt.colonistStrip(palette: Palette, mirrored: boolean): Sprite
-	local frames = PixelArt.ColonistFrames
-	local strip = newSprite(T * frames, T)
-	local dirs = { "Down", "Up", "Side" }
-	for d = 1, 3 do
-		for step = 0, 2 do
-			local frame = newSprite(T, T)
-			drawColonist(frame, 0, palette, dirs[d], step)
-			outline(frame, 0.4)
-			local ox = ((d - 1) * 3 + step) * T
-			for y = 0, T - 1 do
-				for x = 0, T - 1 do
-					if alphaAt(frame, x, y) > 0 then
-						local sx = if mirrored and dirs[d] == "Side" then T - 1 - x else x
-						put(strip, ox + sx, y, colorAt(frame, x, y))
-					end
-				end
-			end
-		end
-	end
-	return strip
 end
 
 function PixelArt.averageColor(buf: buffer): Color3
