@@ -47,6 +47,8 @@ State.TilesChanged = Signal.new() -- ({ number }) tile indices to redraw
 State.ColonistsUpdated = Signal.new() -- ()
 State.StockpileChanged = Signal.new() -- ()
 State.UnlocksAdded = Signal.new() -- ({ string }) building/recipe ids that just unlocked
+State.ResourceGone = Signal.new() -- (index, oldCode) a resource node was harvested or removed
+State.BuildingDone = Signal.new() -- (building type) a blueprint finished
 State.ResearchChanged = Signal.new() -- ()
 State.CraftQueueChanged = Signal.new() -- ()
 State.Notice = Signal.new() -- (string)
@@ -142,6 +144,10 @@ function State.applyDelta(delta: Types.ColonyDelta)
 	local dirty: { number } = {}
 	if delta.Resources then
 		for _, change in delta.Resources do
+			local old = State.Resources[change.Index]
+			if old ~= EMPTY and change.Code == EMPTY then
+				State.ResourceGone:Fire(change.Index, old)
+			end
 			State.Resources[change.Index] = change.Code
 			table.insert(dirty, change.Index)
 		end
@@ -159,6 +165,10 @@ function State.applyDelta(delta: Types.ColonyDelta)
 				table.insert(dirty, GridMath.toIndex(old.GridX, old.GridY))
 			end
 			local building = change.Building
+			if building and old and old.Metadata and old.Metadata.Blueprint
+				and not (building.Metadata and building.Metadata.Blueprint) then
+				State.BuildingDone:Fire(building.Type)
+			end
 			if building then
 				setBuilding(building)
 				table.insert(dirty, GridMath.toIndex(building.GridX, building.GridY))

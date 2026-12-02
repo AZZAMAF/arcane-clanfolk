@@ -148,6 +148,22 @@ GameConfig.CropStages = 4
 
 GameConfig.Empty = "." -- "no resource" / "no zone" marker in the per-tile strings
 
+-- Sounds from the Roblox audio library (SoundController). Id 0 = silent until filled in.
+-- To fill one: Studio > Toolbox > Marketplace > Audio, search, right-click a sound by the
+-- "Roblox" creator (always public) > Copy Asset ID, paste the number below.
+GameConfig.Sounds = {
+	Chop = { Id = 0, Volume = 0.5 }, -- a tree or thicket is cut down
+	Mine = { Id = 0, Volume = 0.5 }, -- a rock, crystal or clay is broken
+	Forage = { Id = 0, Volume = 0.4 }, -- berries, reeds or a wild crop picked
+	Build = { Id = 0, Volume = 0.5 }, -- a building finished
+	WolfHowl = { Id = 0, Volume = 0.6 }, -- the pack arrives at dusk
+	WolfBite = { Id = 0, Volume = 0.6 },
+	Notice = { Id = 0, Volume = 0.3 }, -- any message toast
+	Unlock = { Id = 0, Volume = 0.6 }, -- research done, something unlocked
+	MusicDay = { Id = 0, Volume = 0.25 }, -- loops during the day
+	MusicNight = { Id = 0, Volume = 0.25 }, -- loops at night
+} :: { [string]: { Id: number, Volume: number } }
+
 -- Play mode (manual control of one colonist)
 GameConfig.Possession = {
 	SendRate = 10, -- client position updates per second
