@@ -74,6 +74,74 @@ local cardBars: { [string]: (number) -> () } = {}
 local cardSkills: { [string]: TextLabel } = {}
 local cardTraits: Frame
 local cardSlots: { [string]: Frame } = {}
+local slotMenu: Frame? = nil -- equip picker opened from a card slot
+
+local function closeSlotMenu()
+	if slotMenu then
+		slotMenu:Destroy()
+		slotMenu = nil
+	end
+end
+
+-- Equip picker for one card slot: stockpile items that fit the slot, Unequip, and Auto
+-- (clears the hand-set lock so auto-equip may change it again).
+local function openSlotMenu(slot: string, box: Frame)
+	closeSlotMenu()
+	local id = State.SelectedColonist
+	local view = if id then State.Colonists[id] else nil
+	if not id or not view then
+		return
+	end
+	local options: { { Text: string, Run: () -> () } } = {}
+	local items = {}
+	for item, n in State.Stockpile do
+		local def = ItemsConfig.Items[item]
+		if n > 0 and def and def.Slot == slot then
+			table.insert(items, item)
+		end
+	end
+	table.sort(items)
+	for _, item in items do
+		table.insert(options, { Text = string.format("%s (%d)", ItemsConfig.Items[item].DisplayName, State.Stockpile[item]), Run = function()
+			Net.event("Equip"):FireServer(id, slot, item)
+		end })
+	end
+	if view.Equipment[slot] then
+		table.insert(options, { Text = "Unequip", Run = function()
+			Net.event("Equip"):FireServer(id, slot, nil)
+		end })
+	end
+	if view.EquipmentLocked and view.EquipmentLocked[slot] then
+		table.insert(options, { Text = "Auto (unlock)", Run = function()
+			Net.event("SetSlotLock"):FireServer(id, slot, false)
+		end })
+	end
+	if #options == 0 then
+		table.insert(options, { Text = "Nothing for this slot", Run = function() end })
+	end
+	local menu = Instance.new("Frame")
+	menu.Name = "SlotMenu"
+	menu.BackgroundColor3 = UITheme.Wood
+	menu.BorderSizePixel = 0
+	menu.ZIndex = 20
+	menu.Size = UDim2.fromOffset(170, #options * 28 + 8)
+	menu.Position = UDim2.fromOffset(math.max(0, box.Position.X.Offset - 40), box.Position.Y.Offset - (#options * 28 + 12))
+	menu.Parent = box.Parent
+	UITheme.corner(menu, 5)
+	UITheme.stroke(menu, UITheme.WoodDark, 2)
+	for i, option in options do
+		local b = UITheme.button(option.Text, menu)
+		b.ZIndex = 21
+		b.TextSize = 13
+		b.Position = UDim2.fromOffset(4, 4 + (i - 1) * 28)
+		b.Size = UDim2.new(1, -8, 0, 26)
+		b.MouseButton1Click:Connect(function()
+			option.Run()
+			closeSlotMenu()
+		end)
+	end
+	slotMenu = menu
+end
 local playButton: TextButton
 local releaseButton: TextButton
 
@@ -309,6 +377,14 @@ local function refreshCard()
 		if def and def.Icon then
 			local icon = iconInto(frame, def.Icon, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), def.Color)
 			icon.Name = "Item"
+		end
+		if view.EquipmentLocked and view.EquipmentLocked[slot] then
+			-- set by hand: auto-equip won't change it
+			local lock = UITheme.label("L", 11, frame)
+			lock.Name = "Item"
+			lock.Position = UDim2.new(1, -12, 0, 0)
+			lock.Size = UDim2.fromOffset(12, 12)
+			lock.TextColor3 = UITheme.Accent
 		end
 	end
 	local mine = view.PossessedBy == player.UserId
@@ -585,6 +661,20 @@ local function buildCard(gui: ScreenGui)
 		UITheme.corner(box, 4)
 		UITheme.stroke(box, UITheme.WoodDark, 2)
 		cardSlots[slot] = box
+		local pick = Instance.new("TextButton")
+		pick.Name = "Pick"
+		pick.BackgroundTransparency = 1
+		pick.Text = ""
+		pick.Size = UDim2.fromScale(1, 1)
+		pick.ZIndex = 3
+		pick.Parent = box
+		pick.MouseButton1Click:Connect(function()
+			if slotMenu then
+				closeSlotMenu()
+			else
+				openSlotMenu(slot, box)
+			end
+		end)
 	end
 
 	-- PLAY / RELEASE

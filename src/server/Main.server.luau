@@ -17,14 +17,28 @@ local ColonistAIService = require(Services:WaitForChild("ColonistAIService"))
 local PossessionService = require(Services:WaitForChild("PossessionService"))
 local WolfService = require(Services:WaitForChild("WolfService"))
 local AnimalService = require(Services:WaitForChild("AnimalService"))
+local ResearchService = require(Services:WaitForChild("ResearchService"))
+local CraftingService = require(Services:WaitForChild("CraftingService"))
+local EquipmentService = require(Services:WaitForChild("EquipmentService"))
 
 -- The game is a 2D view; no 3D avatars are needed.
 Players.CharacterAutoLoads = false
+
+-- Every weapon must beat the bare-hand swing (research-crafting design anti-goal).
+do
+	local Items = require(Shared:WaitForChild("Config"):WaitForChild("ItemsAndIdeasConfig")).Items
+	for id, def in Items do
+		assert(def.Damage == nil or def.Damage > GameConfig.Possession.WolfDamage, id .. " is weaker than bare hands")
+	end
+end
 
 Net.setupServer()
 DataService.init()
 ColonyService.init()
 PossessionService.init()
+ResearchService.init()
+CraftingService.init()
+EquipmentService.init()
 
 local STEP = 1 / GameConfig.TickRate
 local accumulator = 0

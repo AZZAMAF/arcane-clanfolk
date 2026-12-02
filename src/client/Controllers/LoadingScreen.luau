@@ -22,9 +22,9 @@ local TIPS = {
 	"Drag a box with the axe tool to mark trees for chopping.",
 	"Nights are cold. Villagers warm up next to the campfire.",
 	"Hungry villagers eat from the stockpile. Keep berries coming.",
-	"Press P for the Clan panel, I for Ideas.",
+	"Press P for the Clan panel, I for Research, C to craft.",
 	"Click a villager and press Play to walk around yourself.",
-	"Gathering new materials gives your clan new Ideas.",
+	"Build a Research Table and pick a topic to unlock new tools.",
 }
 
 local gui: ScreenGui? = nil

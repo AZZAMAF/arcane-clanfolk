@@ -15,6 +15,7 @@ local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfi
 
 local ColonyService = require(script.Parent.ColonyService)
 local ColonistAIService = require(script.Parent.ColonistAIService)
+local ResearchService = require(script.Parent.ResearchService)
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -175,12 +176,18 @@ local function bite(colony: Colony, w: Wolf, c: ColonistRuntime)
 end
 
 -- Play mode: the player swings at a wolf next to (x, y). Returns true if one was hit.
-function WolfService.hitNear(colony: Colony, x: number, y: number, damage: number): boolean
+function WolfService.hitNear(colony: Colony, x: number, y: number, damage: number, reach: number?, aimX: number?, aimY: number?): boolean
+	-- Melee and bare hands hit the closest one within reach of the swing (x, y). A ranged
+	-- weapon (reach above 2) hits the one closest to where the player clicked (aimX, aimY),
+	-- if it is within 1.5 tiles of the click and within reach (research-crafting design).
+	local r = reach or 1.8
+	local ranged = r > 2 and aimX ~= nil and aimY ~= nil
 	local best: Wolf? = nil
-	local bestDist = 1.8
+	local bestDist = if ranged then 1.5 else r
 	for _, w in colony.Wolves do
-		local d = math.sqrt((w.X - x) ^ 2 + (w.Y - y) ^ 2)
-		if d < bestDist and w.State ~= "Leave" then
+		local fromSwing = math.sqrt((w.X - x) ^ 2 + (w.Y - y) ^ 2)
+		local d = if ranged then math.sqrt((w.X - (aimX :: number)) ^ 2 + (w.Y - (aimY :: number)) ^ 2) else fromSwing
+		if d < bestDist and fromSwing <= r and w.State ~= "Leave" then
 			best, bestDist = w, d
 		end
 	end
@@ -188,6 +195,7 @@ function WolfService.hitNear(colony: Colony, x: number, y: number, damage: numbe
 		return false
 	end
 	best.Health -= damage
+	ResearchService.record(colony, "WolfHit", nil)
 	best.FleeUntil = os.clock() + W.FleeAfterHurt
 	best.State = "Flee"
 	best.Path = nil
@@ -198,6 +206,7 @@ function WolfService.hitNear(colony: Colony, x: number, y: number, damage: numbe
 		end
 		colony.WolvesDirty = true
 		ColonyService.notice(colony, "A wolf was driven off for good!")
+		ResearchService.record(colony, "WolfKill", nil)
 	end
 	return true
 end

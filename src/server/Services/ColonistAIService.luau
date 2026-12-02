@@ -17,6 +17,12 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local ColonyService = require(script.Parent.ColonyService)
+local ResearchService = require(script.Parent.ResearchService)
+local CraftingService = require(script.Parent.CraftingService)
+local EquipmentService = require(script.Parent.EquipmentService)
+
+-- Seconds of research (at work speed 1) added per stint at a Research Table.
+local RESEARCH_CHUNK = 5
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -115,9 +121,10 @@ local function threatOf(colony: Colony, c: ColonistRuntime): boolean
 	return false
 end
 
-function ColonistAIService.workSpeed(c: ColonistRuntime, skill: string): number
+-- `zone` (Chop | Mine | Forage) adds the equipped tool's WorkBonus for that kind of work.
+function ColonistAIService.workSpeed(c: ColonistRuntime, skill: string, zone: string?): number
 	local level = c.Data.Skills[skill] or 0
-	local speed = 0.5 + level * 0.1
+	local speed = (0.5 + level * 0.1) * EquipmentService.toolBonus(c, zone)
 	if hasTrait(c, "Diligent") then
 		speed *= 1.15
 	elseif hasTrait(c, "Lazy") then
@@ -178,11 +185,15 @@ function ColonistAIService.abortJob(colony: Colony, c: ColonistRuntime)
 	local job = c.Job
 	if job then
 		ColonyService.release(colony, job.Key)
+		if job.Kind == "Craft" and job.Item then
+			CraftingService.refund(colony, job.Item) -- materials go back if the craft is cut short
+			job.Item = nil
+		end
 	end
 	local carry = c.Carrying
 	if carry then
 		if job and job.Kind == "Build" then
-			-- materials already counted toward Ideas: put them straight back
+			-- materials came out of the stockpile: put them straight back
 			ColonyService.refund(colony, carry.Item, carry.Count)
 		else
 			ColonyService.dropGround(colony, tileOf(c), carry.Item, carry.Count)
@@ -457,6 +468,7 @@ local function tryGather(colony: Colony, c: ColonistRuntime): boolean
 	end
 	return tryNearest(colony, c, candidates, true, function(candidate)
 		local node = ItemsConfig.ResourceNodes[colony.Resources[candidate.Index]]
+		EquipmentService.autoTool(colony, c, node.Zone)
 		c.Job = { Kind = "Gather", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
 		c.Activity = "Heading to " .. string.lower(node.DisplayName)
 	end)
@@ -551,14 +563,51 @@ local function tryBuild(colony: Colony, c: ColonistRuntime): boolean
 	return false
 end
 
+-- Finished stations of a type that nobody is using, as tryNearest candidates.
+local function freeStations(colony: Colony, buildingType: string): { { Index: number, Key: string } }
+	local list = {}
+	for id, b in colony.Buildings do
+		if b.Type == buildingType and not ColonyService.isBlueprint(b) then
+			local key = "S:" .. id
+			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				table.insert(list, { Index = GridMath.toIndex(b.GridX, b.GridY), Key = key })
+			end
+		end
+	end
+	return list
+end
+
+-- Craft priority: research comes first while a Research Table is free, then the Workbench
+-- queue (docs/superpowers/specs/2026-12-02-research-crafting-design.md).
+local function tryCraft(colony: Colony, c: ColonistRuntime): boolean
+	if ResearchService.needsWork(colony) then
+		local found = tryNearest(colony, c, freeStations(colony, "ResearchTable"), true, function(candidate)
+			c.Job = { Kind = "Research", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
+			c.Activity = "Heading to the research table"
+		end)
+		if found then
+			return true
+		end
+	end
+	if CraftingService.hasWork(colony, "Workbench") then
+		return tryNearest(colony, c, freeStations(colony, "Workbench"), true, function(candidate)
+			c.Job = { Kind = "Craft", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
+			c.Activity = "Heading to the workbench"
+		end)
+	end
+	return false
+end
+
 local FINDERS: { [string]: (Colony, ColonistRuntime) -> boolean } = {
 	Gather = tryGather,
 	Haul = tryHaul,
 	Build = tryBuild,
-	-- Craft, Farm and Guard get work orders in later milestones.
+	Craft = tryCraft,
+	-- Farm and Guard get work orders in later milestones.
 }
 
 local function tryWander(colony: Colony, c: ColonistRuntime): boolean
+	EquipmentService.autoWeapon(colony, c) -- guards arm themselves when there is nothing else to do
 	if math.random() > 0.35 then
 		return false
 	end
@@ -645,6 +694,27 @@ local function onArrive(colony: Colony, c: ColonistRuntime)
 		c.WorkTotal = node.WorkSeconds
 		c.WorkLeft = node.WorkSeconds
 		c.Activity = node.Verb .. " " .. string.lower(node.DisplayName)
+	elseif job.Kind == "Research" then
+		if not ResearchService.needsWork(colony) then
+			ColonistAIService.finishJob(colony, c)
+			return
+		end
+		c.State = "Working"
+		c.WorkTotal = RESEARCH_CHUNK
+		c.WorkLeft = RESEARCH_CHUNK
+		c.Activity = "Researching"
+	elseif job.Kind == "Craft" then
+		local recipe = CraftingService.takeJob(colony, "Workbench")
+		if not recipe then
+			ColonistAIService.finishJob(colony, c)
+			return
+		end
+		job.Item = recipe -- held materials: refunded by abortJob if the craft is cut short
+		local seconds = CraftingService.workSeconds(recipe)
+		c.State = "Working"
+		c.WorkTotal = seconds
+		c.WorkLeft = seconds
+		c.Activity = "Crafting " .. string.lower(ItemsConfig.Items[recipe].DisplayName)
 	elseif job.Kind == "Haul" then
 		if job.Phase == "ToItem" then
 			local item, count = ColonyService.takeGround(colony, job.Target, GameConfig.CarryCapacity)
@@ -749,13 +819,31 @@ local function completeWork(colony: Colony, c: ColonistRuntime)
 		return
 	end
 	if job.Kind == "Gather" then
+		local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
 		ColonyService.harvest(colony, job.Target)
 		gainSkill(c, "Gather", 0.05)
+		if node then
+			ResearchService.record(colony, node.Zone, node.Item)
+		end
+	elseif job.Kind == "Research" then
+		ResearchService.addWork(colony, RESEARCH_CHUNK)
+		gainSkill(c, "Craft", 0.05)
+		if ResearchService.needsWork(colony) then
+			c.WorkLeft = c.WorkTotal -- keep studying while there is work left
+			return
+		end
+	elseif job.Kind == "Craft" then
+		if job.Item then
+			CraftingService.finish(colony, job.Item)
+			job.Item = nil
+		end
+		gainSkill(c, "Craft", 0.08)
 	elseif job.Kind == "Build" then
 		local building = if job.BuildingId then colony.Buildings[job.BuildingId] else nil
 		if building and ColonyService.isBlueprint(building) then
 			ColonyService.completeBuilding(colony, building)
 			gainSkill(c, "Build", 0.08)
+			ResearchService.record(colony, "Build", building.Type)
 		end
 	elseif job.Kind == "Eat" then
 		eatNow(colony, c)
@@ -878,8 +966,16 @@ local function advanceWork(colony: Colony, c: ColonistRuntime, dt: number)
 		setIdle(c, 0)
 		return
 	end
-	local skill = if job.Kind == "Build" then "Build" elseif job.Kind == "Gather" then "Gather" else nil
-	local speed = if skill then ColonistAIService.workSpeed(c, skill) else 1
+	local skill = if job.Kind == "Build" then "Build"
+		elseif job.Kind == "Gather" then "Gather"
+		elseif job.Kind == "Research" or job.Kind == "Craft" then "Craft"
+		else nil
+	local zone: string? = nil
+	if job.Kind == "Gather" then
+		local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
+		zone = if node then node.Zone else nil
+	end
+	local speed = if skill then ColonistAIService.workSpeed(c, skill, zone) else 1
 	c.WorkLeft -= dt * speed
 	if job.Kind == "Build" and job.BuildingId then
 		local building = colony.Buildings[job.BuildingId]

@@ -15,6 +15,7 @@ local MapGen = require(Shared:WaitForChild("MapGen"))
 local Net = require(Shared:WaitForChild("Net"))
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local ResearchConfig = require(ConfigFolder:WaitForChild("ResearchConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local DataService = require(script.Parent.DataService)
@@ -26,12 +27,12 @@ local EMPTY = GameConfig.Empty
 export type Carry = { Item: string, Count: number }
 
 export type Job = {
-	Kind: string, -- Gather | Haul | Build | Eat | Drink | Sleep | Warm | Flee | Wander
+	Kind: string, -- Gather | Haul | Build | Research | Craft | Eat | Drink | Sleep | Warm | Flee | Wander
 	Phase: string,
 	Key: string?, -- reservation key held while doing the job
 	Target: number, -- tile index the colonist is heading to / working on
 	BuildingId: string?,
-	Item: string?,
+	Item: string?, -- Haul: item; Craft: recipe whose materials the colonist holds
 }
 
 export type ColonistRuntime = {
@@ -91,7 +92,9 @@ type Pending = {
 	Buildings: { Types.BuildingChange },
 	Ground: { [number]: boolean },
 	StockpileDirty: boolean,
-	Ideas: { string },
+	Unlocks: { string }, -- building and recipe ids unlocked this tick
+	ResearchDirty: boolean,
+	CraftDirty: boolean,
 	Notices: { string },
 }
 
@@ -164,6 +167,7 @@ local function makeColonist(id: string, rng: Random, x: number, y: number, used:
 		Outfit = outfit,
 		Origin = "Founder",
 		Equipment = {},
+		EquipmentLocked = {},
 		Relationships = {},
 		GridX = x,
 		GridY = y,
@@ -208,10 +212,8 @@ function ColonyService.makeDefaultSave(userId: number, displayName: string): Typ
 		end
 	end
 	local unlocked: { [string]: boolean } = {}
-	for id, idea in ItemsConfig.Ideas do
-		if next(idea.Requirements) == nil then
-			unlocked[id] = true
-		end
+	for _, id in ResearchConfig.StartingUnlocks do
+		unlocked[id] = true
 	end
 	return {
 		Version = GameConfig.SaveVersion,
@@ -219,7 +221,9 @@ function ColonyService.makeDefaultSave(userId: number, displayName: string): Typ
 		ColonyName = displayName .. "'s Clan",
 		Gold = 0,
 		Gems = 0,
-		UnlockedIdeas = unlocked,
+		Unlocked = unlocked,
+		Research = { Completed = {} },
+		CraftQueue = {},
 		Colonists = colonists,
 		Buildings = buildings,
 		Stockpile = table.clone(STARTING_STOCKPILE),
@@ -296,7 +300,9 @@ local function newPending(): Pending
 		Buildings = {},
 		Ground = {},
 		StockpileDirty = false,
-		Ideas = {},
+		Unlocks = {},
+		ResearchDirty = false,
+		CraftDirty = false,
 		Notices = {},
 	}
 end
@@ -416,21 +422,13 @@ end
 
 -- Stockpile & ideas -----------------------------------------------------------------
 
-function ColonyService.checkIdeas(colony: Colony)
+-- Makes buildings or recipes available (a finished research topic) and tells the client.
+function ColonyService.unlock(colony: Colony, ids: { string })
 	local save = colony.Save
-	for id, idea in ItemsConfig.Ideas do
-		if not save.UnlockedIdeas[id] then
-			local ready = true
-			for item, need in idea.Requirements do
-				if (save.GatheredTotals[item] or 0) < need then
-					ready = false
-					break
-				end
-			end
-			if ready then
-				save.UnlockedIdeas[id] = true
-				table.insert(colony.Pending.Ideas, id)
-			end
+	for _, id in ids do
+		if not save.Unlocked[id] then
+			save.Unlocked[id] = true
+			table.insert(colony.Pending.Unlocks, id)
 		end
 	end
 end
@@ -443,7 +441,6 @@ function ColonyService.deposit(colony: Colony, item: string, count: number)
 	save.Stockpile[item] = (save.Stockpile[item] or 0) + count
 	save.GatheredTotals[item] = (save.GatheredTotals[item] or 0) + count
 	colony.Pending.StockpileDirty = true
-	ColonyService.checkIdeas(colony)
 end
 
 -- Takes up to `count` from the stockpile and returns how many were taken. Does not
@@ -458,7 +455,7 @@ function ColonyService.withdraw(colony: Colony, item: string, count: number): nu
 	return taken
 end
 
--- Returns materials to the stockpile without counting them toward Idea progress.
+-- Returns materials to the stockpile without counting them as newly gathered.
 function ColonyService.refund(colony: Colony, item: string, count: number)
 	if count > 0 then
 		colony.Save.Stockpile[item] = (colony.Save.Stockpile[item] or 0) + count
@@ -666,6 +663,7 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		Outfit = data.Outfit or "Lumberjack",
 		Origin = data.Origin or "Founder",
 		Equipment = data.Equipment or {},
+		EquipmentLocked = data.EquipmentLocked or {},
 		PossessedBy = c.PossessedBy,
 		Progress = progress,
 	}
@@ -732,7 +730,9 @@ function ColonyService.getSnapshot(colony: Colony): Types.ColonySnapshot
 		GroundItems = groundList(colony, false),
 		Stockpile = save.Stockpile,
 		GatheredTotals = save.GatheredTotals,
-		UnlockedIdeas = save.UnlockedIdeas,
+		Unlocked = save.Unlocked,
+		Research = save.Research,
+		CraftQueue = save.CraftQueue,
 		Colonists = views,
 		Wolves = ColonyService.wolfViews(colony),
 		Animals = ColonyService.animalViews(colony),
@@ -778,8 +778,14 @@ function ColonyService.flush(colony: Colony)
 		delta.Stockpile = colony.Save.Stockpile
 		delta.GatheredTotals = colony.Save.GatheredTotals
 	end
-	if #pending.Ideas > 0 then
-		delta.Ideas = pending.Ideas
+	if pending.ResearchDirty then
+		delta.Research = colony.Save.Research
+	end
+	if pending.CraftDirty then
+		delta.CraftQueue = colony.Save.CraftQueue
+	end
+	if #pending.Unlocks > 0 then
+		delta.Unlocks = pending.Unlocks
 	end
 	if #pending.Notices > 0 then
 		delta.Notices = pending.Notices
@@ -853,7 +859,6 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 	save.Day = save.Day or 1
 	save.Clock = save.Clock or GameConfig.DayNight.StartClock
 	ColonyService.ensureStarterZones(colony)
-	ColonyService.checkIdeas(colony)
 	return colony
 end
 
@@ -958,8 +963,10 @@ function ColonyService.placementProblem(colony: Colony, buildingType: string, in
 	if not def or def.StarterOnly then
 		return "Unknown building."
 	end
-	if not colony.Save.UnlockedIdeas[def.Idea] then
-		return "You haven't had that Idea yet."
+	if not colony.Save.Unlocked[buildingType] then
+		local topic = ResearchConfig.topicFor(buildingType)
+		local name = if topic then ResearchConfig.Topics[topic].DisplayName else "research"
+		return "Needs research: " .. name .. "."
 	end
 	local terrainDef = GameConfig.Terrain[colony.Terrain[index]]
 	if not terrainDef or not terrainDef.Walkable then

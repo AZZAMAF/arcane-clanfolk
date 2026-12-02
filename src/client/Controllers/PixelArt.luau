@@ -921,6 +921,7 @@ local BUILDING_SPRITES: { [string]: () -> Sprite } = {
 		return wall("Stone")
 	end,
 	Workbench = workbench,
+	ResearchTable = workbench, -- shares the workbench look until it gets its own art (ASSET_LIST #68)
 	StoneHearth = hearth,
 	DryingRack = dryingRack,
 	Kiln = kiln,

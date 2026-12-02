@@ -16,6 +16,8 @@ local ColonyService = require(script.Parent.ColonyService)
 local ColonistAIService = require(script.Parent.ColonistAIService)
 local WolfService = require(script.Parent.WolfService)
 local AnimalService = require(script.Parent.AnimalService)
+local ResearchService = require(script.Parent.ResearchService)
+local EquipmentService = require(script.Parent.EquipmentService)
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -142,18 +144,24 @@ local function onInteract(player: Player, tx: any, ty: any)
 	if not c or c.State == "Downed" then
 		return
 	end
+	-- the equipped weapon sets damage, reach and swing time; bare hands use the defaults
+	local weapon = EquipmentService.get(c, "Weapon")
+	local wdef = if weapon then ItemsConfig.Items[weapon] else nil
+	local damage = if wdef and wdef.Damage then wdef.Damage else POSSESS.WolfDamage
+	local reach = if wdef then wdef.Reach else nil
+	local cooldown = if wdef and wdef.Cooldown then wdef.Cooldown else POSSESS.InteractSeconds
 	local now = os.clock()
-	if now - c.LastInteract < POSSESS.InteractSeconds then
+	if now - c.LastInteract < cooldown then
 		return
 	end
 	c.LastInteract = now
 
-	-- A wolf next to you comes first: swing at it.
-	if WolfService.hitNear(colony, c.X, c.Y, POSSESS.WolfDamage) then
+	-- A wolf comes first: swing at it.
+	if WolfService.hitNear(colony, c.X, c.Y, damage, reach, tx, ty) then
 		return
 	end
-	-- then a wild animal next to you: hunting (raw meat drops when it falls)
-	if AnimalService.hitNear(colony, c.X, c.Y, POSSESS.WolfDamage) then
+	-- then a wild animal: hunting (raw meat drops when it falls)
+	if AnimalService.hitNear(colony, c.X, c.Y, damage, reach, tx, ty) then
 		return
 	end
 
@@ -209,7 +217,7 @@ local function onInteract(player: Player, tx: any, ty: any)
 			ColonyService.release(colony, current.Key)
 		end
 		local key = "G:" .. index
-		local seconds = node.WorkSeconds / ColonistAIService.workSpeed(c, "Gather")
+		local seconds = node.WorkSeconds / ColonistAIService.workSpeed(c, "Gather", node.Zone)
 		ColonyService.reserve(colony, key, c.Data.Id)
 		c.Job = { Kind = "ManualGather", Phase = "Working", Target = index, Key = key }
 		c.State = "Working"
@@ -229,7 +237,11 @@ function PossessionService.step(colony: Colony, dt: number)
 		if job and job.Kind == "ManualGather" then
 			c.WorkLeft -= dt
 			if c.WorkLeft <= 0 then
+				local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
 				local item, count = ColonyService.harvest(colony, job.Target)
+				if node then
+					ResearchService.record(colony, node.Zone, node.Item)
+				end
 				ColonyService.release(colony, job.Key)
 				if item and count > 0 then
 					local carry = c.Carrying

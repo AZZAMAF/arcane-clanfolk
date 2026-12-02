@@ -12,6 +12,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local ConfigFolder = Shared:WaitForChild("Config")
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local ResearchConfig = require(ConfigFolder:WaitForChild("ResearchConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local State = require(script.Parent.ClientColonyState)
@@ -144,7 +145,7 @@ end
 
 local function canPlaceLocally(building: string, x: number, y: number): boolean
 	local def = BuildingsConfig[building]
-	if not def or not State.UnlockedIdeas[def.Idea] then
+	if not def or not State.Unlocked[building] then
 		return false
 	end
 	local index = GridMath.toIndex(x, y)
@@ -211,7 +212,7 @@ local function rebuildBuildMenu()
 	end)
 	for i, id in ids do
 		local def = BuildingsConfig[id]
-		local unlocked = State.UnlockedIdeas[def.Idea] == true
+		local unlocked = State.Unlocked[id] == true
 		local row = UITheme.button("", buildList)
 		row.LayoutOrder = i
 		row.Size = UDim2.new(1, 0, 0, 40)
@@ -221,10 +222,11 @@ local function rebuildBuildMenu()
 		row.RichText = true
 		row.TextSize = 14
 		row.TextColor3 = if unlocked then UITheme.Parchment else UITheme.InkSoft
-		local idea = ItemsConfig.Ideas[def.Idea]
+		local topicId = ResearchConfig.topicFor(id)
+		local topicName = if topicId then ResearchConfig.Topics[topicId].DisplayName else "research"
 		row.Text = if unlocked
 			then string.format("  <b>%s</b>\n  %s", def.DisplayName, costText(def.Cost))
-			else string.format("  %s (locked)\n  Needs Idea: %s", def.DisplayName, if idea then idea.DisplayName else def.Idea)
+			else string.format("  %s (locked)\n  Needs research: %s", def.DisplayName, topicName)
 		row.MouseButton1Click:Connect(function()
 			if unlocked then
 				setTool({ Kind = "Build", Building = id })
@@ -359,7 +361,7 @@ function ZoneAndBuildController.init(parent: Instance)
 	listLayout.Parent = list
 	buildList = list :: any
 	rebuildBuildMenu()
-	State.IdeasUnlocked:Connect(rebuildBuildMenu)
+	State.UnlocksAdded:Connect(rebuildBuildMenu)
 
 	-- selection box & build ghost live in the map overlay (scale = tiles)
 	local overlay = PixelMapRenderer.getOverlay()

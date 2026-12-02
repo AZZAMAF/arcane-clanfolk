@@ -21,6 +21,8 @@ export type ColonistData = {
 	Origin: string?, -- Founder | Refugee | Recruit (PRD 3.1c). Founders never betray.
 	-- Milestone 7: slot (Head | Body | Tool | Weapon | Accessory) -> item id. Gear modifies skills/needs.
 	Equipment: { [string]: string }?,
+	-- slot -> true when the player equipped it by hand; auto-equip leaves locked slots alone
+	EquipmentLocked: { [string]: boolean }?,
 	-- Milestone 7: other colonist id -> bond. Status: Stranger | Friend | Partner | Spouse | Divorced.
 	-- Marriage needs Familiarity >= 49 in-game days (7 weeks); divorced pairs can't have children.
 	Relationships: { [string]: Relationship }?,
@@ -46,13 +48,20 @@ export type MapData = {
 	Resources: string, -- one ResourceNodes code per tile ("." = none)
 }
 
+-- Research Table state (docs/superpowers/specs/2026-12-02-research-crafting-design.md).
+export type ResearchActive = { Id: string, Paid: { [string]: number }, Mission: number, Work: number }
+export type ResearchState = { Completed: { [string]: boolean }, Active: ResearchActive? }
+export type CraftEntry = { Recipe: string, Count: number }
+
 export type ColonySaveData = {
 	Version: number,
 	UserId: number,
 	ColonyName: string,
 	Gold: number,
 	Gems: number, -- premium currency
-	UnlockedIdeas: { [string]: boolean },
+	Unlocked: { [string]: boolean }, -- building and recipe ids available (ResearchConfig)
+	Research: ResearchState,
+	CraftQueue: { CraftEntry },
 	Colonists: { ColonistData },
 	Buildings: { TileObjectData },
 	Stockpile: { [string]: number },
@@ -60,7 +69,7 @@ export type ColonySaveData = {
 	Map: MapData,
 	Zones: string, -- one zone code per tile ("." = none)
 	GroundItems: { GroundItemData },
-	GatheredTotals: { [string]: number }, -- lifetime totals that drive Idea unlocks
+	GatheredTotals: { [string]: number }, -- lifetime gathered totals (statistics)
 	NextId: number,
 	Day: number?, -- in-game day, starts at 1
 	Clock: number?, -- time of day, 0 (dawn) to 1
@@ -85,6 +94,7 @@ export type ColonistView = {
 	Outfit: string,
 	Origin: string,
 	Equipment: { [string]: string }, -- slot -> item id
+	EquipmentLocked: { [string]: boolean },
 	PossessedBy: number?, -- UserId while in Play mode
 	Progress: number, -- 0..1 progress of the current work, for the little work bar
 }
@@ -108,7 +118,9 @@ export type ColonySnapshot = {
 	GroundItems: { GroundItemData },
 	Stockpile: { [string]: number },
 	GatheredTotals: { [string]: number },
-	UnlockedIdeas: { [string]: boolean },
+	Unlocked: { [string]: boolean },
+	Research: ResearchState,
+	CraftQueue: { CraftEntry },
 	Colonists: { ColonistView },
 	Wolves: { WolfView },
 	Animals: { AnimalView }?,
@@ -124,7 +136,9 @@ export type ColonyDelta = {
 	GroundItems: { GroundItemData }?, -- Count 0 = removed
 	Stockpile: { [string]: number }?,
 	GatheredTotals: { [string]: number }?,
-	Ideas: { string }?, -- newly unlocked idea ids
+	Unlocks: { string }?, -- building and recipe ids unlocked this tick
+	Research: ResearchState?, -- sent whenever research state changes
+	CraftQueue: { CraftEntry }?, -- sent whenever the craft queue changes
 	Notices: { string }?,
 	Wolves: { WolfView }?, -- sent every tick while wolves are out, and once empty when they leave
 	Animals: { AnimalView }?, -- sent every tick while any wild animal is alive

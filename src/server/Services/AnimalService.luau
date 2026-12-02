@@ -226,12 +226,18 @@ local function stepAnimal(colony: Colony, a: Animal, dt: number)
 end
 
 -- Play mode: an E swing at an animal within reach of (x, y). Returns true if one was hit.
-function AnimalService.hitNear(colony: Colony, x: number, y: number, damage: number): boolean
+function AnimalService.hitNear(colony: Colony, x: number, y: number, damage: number, reach: number?, aimX: number?, aimY: number?): boolean
+	-- Melee and bare hands hit the closest one within reach of the swing (x, y). A ranged
+	-- weapon (reach above 2) hits the one closest to where the player clicked (aimX, aimY),
+	-- if it is within 1.5 tiles of the click and within reach (research-crafting design).
+	local r = reach or 1.8
+	local ranged = r > 2 and aimX ~= nil and aimY ~= nil
 	local best: Animal? = nil
-	local bestDist = 1.8
+	local bestDist = if ranged then 1.5 else r
 	for _, a in colony.Animals do
-		local d = math.sqrt((a.X - x) ^ 2 + (a.Y - y) ^ 2)
-		if d < bestDist then
+		local fromSwing = math.sqrt((a.X - x) ^ 2 + (a.Y - y) ^ 2)
+		local d = if ranged then math.sqrt((a.X - (aimX :: number)) ^ 2 + (a.Y - (aimY :: number)) ^ 2) else fromSwing
+		if d < bestDist and fromSwing <= r then
 			best, bestDist = a, d
 		end
 	end

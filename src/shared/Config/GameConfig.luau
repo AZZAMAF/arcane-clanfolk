@@ -13,7 +13,7 @@ GameConfig.StartingColonists = 5 -- the founders (never betray, PRD 3.1c)
 GameConfig.FounderOutfits = { "Lumberjack", "Miner", "Farmer", "Lumberjack", "Farmer" }
 GameConfig.AutosaveSeconds = 120
 GameConfig.MaxBuildings = 400
-GameConfig.SaveVersion = 2
+GameConfig.SaveVersion = 3 -- 3: Research Table replaced Ideas (DataService migrates)
 
 GameConfig.Needs = {
 	HungerDecayPerSecond = 100 / 420, -- full -> empty in 7 minutes

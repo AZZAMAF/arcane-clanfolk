@@ -30,7 +30,9 @@ State.BuildingAt = {} :: { [number]: Types.TileObjectData }
 State.Ground = {} :: { [number]: { Item: string, Count: number } }
 State.Stockpile = {} :: { [string]: number }
 State.GatheredTotals = {} :: { [string]: number }
-State.UnlockedIdeas = {} :: { [string]: boolean }
+State.Unlocked = {} :: { [string]: boolean } -- building and recipe ids (Research Table)
+State.Research = { Completed = {} } :: Types.ResearchState
+State.CraftQueue = {} :: { Types.CraftEntry }
 State.Colonists = {} :: { [string]: Types.ColonistView }
 State.ColonistOrder = {} :: { string }
 State.SelectedColonist = nil :: string?
@@ -43,7 +45,9 @@ State.ClockAt = 0 -- os.clock() when Clock arrived, for smooth interpolation
 State.TilesChanged = Signal.new() -- ({ number }) tile indices to redraw
 State.ColonistsUpdated = Signal.new() -- ()
 State.StockpileChanged = Signal.new() -- ()
-State.IdeasUnlocked = Signal.new() -- ({ string })
+State.UnlocksAdded = Signal.new() -- ({ string }) building/recipe ids that just unlocked
+State.ResearchChanged = Signal.new() -- ()
+State.CraftQueueChanged = Signal.new() -- ()
 State.Notice = Signal.new() -- (string)
 State.SelectionChanged = Signal.new() -- (string?)
 
@@ -109,7 +113,9 @@ function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	end
 	State.Stockpile = snapshot.Stockpile
 	State.GatheredTotals = snapshot.GatheredTotals
-	State.UnlockedIdeas = snapshot.UnlockedIdeas
+	State.Unlocked = snapshot.Unlocked or {}
+	State.Research = snapshot.Research or { Completed = {} }
+	State.CraftQueue = snapshot.CraftQueue or {}
 	State.Colonists = {}
 	applyColonists(snapshot.Colonists)
 	State.Wolves = snapshot.Wolves or {}
@@ -178,11 +184,19 @@ function State.applyDelta(delta: Types.ColonyDelta)
 		State.GatheredTotals = delta.GatheredTotals or State.GatheredTotals
 		State.StockpileChanged:Fire()
 	end
-	if delta.Ideas then
-		for _, id in delta.Ideas do
-			State.UnlockedIdeas[id] = true
+	if delta.Unlocks then
+		for _, id in delta.Unlocks do
+			State.Unlocked[id] = true
 		end
-		State.IdeasUnlocked:Fire(delta.Ideas)
+		State.UnlocksAdded:Fire(delta.Unlocks)
+	end
+	if delta.Research then
+		State.Research = delta.Research
+		State.ResearchChanged:Fire()
+	end
+	if delta.CraftQueue then
+		State.CraftQueue = delta.CraftQueue
+		State.CraftQueueChanged:Fire()
 	end
 	if delta.Notices then
 		for _, text in delta.Notices do
