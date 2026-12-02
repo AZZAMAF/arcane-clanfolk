@@ -66,11 +66,15 @@ GameConfig.Animals = {
 	MinCampDistance = 12,
 	FleeDistance = 10, -- tiles a scared animal tries to put between itself and the threat
 	RespawnSeconds = 90,
+	-- Minecraft-style luring (REVISIONS #14): the villager you play, carrying a Kind's
+	-- LureItem, draws animals within LureRadius after them; E with it tames the animal.
+	LureRadius = 8,
+	TamedRoam = 10, -- tamed animals stroll within this many tiles of the campfire
 	Kinds = {
-		cow = { DisplayName = "cow", Count = 4, Health = 75, Meat = 6, WalkSpeed = 1.2, RunSpeed = 3.0, FearRadius = 3, PanicSeconds = 3, RestChance = 0.2, AlertFirst = false },
-		sheep = { DisplayName = "sheep", Count = 5, Health = 40, Meat = 3, WalkSpeed = 1.3, RunSpeed = 3.3, FearRadius = 4, PanicSeconds = 3, RestChance = 0, AlertFirst = false },
-		deer = { DisplayName = "deer", Count = 4, Health = 45, Meat = 4, WalkSpeed = 1.6, RunSpeed = 4.4, FearRadius = 7, PanicSeconds = 4, RestChance = 0, AlertFirst = true },
-	} :: { [string]: { DisplayName: string, Count: number, Health: number, Meat: number, WalkSpeed: number, RunSpeed: number, FearRadius: number, PanicSeconds: number, RestChance: number, AlertFirst: boolean } },
+		cow = { DisplayName = "cow", Count = 4, Health = 75, Meat = 6, WalkSpeed = 1.2, RunSpeed = 3.0, FearRadius = 3, PanicSeconds = 3, RestChance = 0.2, AlertFirst = false, LureItem = "Wheat" },
+		sheep = { DisplayName = "sheep", Count = 5, Health = 40, Meat = 3, WalkSpeed = 1.3, RunSpeed = 3.3, FearRadius = 4, PanicSeconds = 3, RestChance = 0, AlertFirst = false, LureItem = "Wheat" },
+		deer = { DisplayName = "deer", Count = 4, Health = 45, Meat = 4, WalkSpeed = 1.6, RunSpeed = 4.4, FearRadius = 7, PanicSeconds = 4, RestChance = 0, AlertFirst = true, LureItem = "Carrot" },
+	} :: { [string]: { DisplayName: string, Count: number, Health: number, Meat: number, WalkSpeed: number, RunSpeed: number, FearRadius: number, PanicSeconds: number, RestChance: number, AlertFirst: boolean, LureItem: string } },
 }
 
 -- Day & night (MVP survival loop). Clock runs 0 -> 1 per day: 0 is dawn, night starts at

@@ -151,3 +151,10 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 2. **C49-C60** (tanah dan medan): ini yang bikin map tidak monoton.
 3. **D61-D75** (bangunan): bangunan sekarang masih art lama skala 16 px.
 4. Sisanya mengikuti fitur yang sedang dikerjakan.
+
+## I. Tambahan
+
+101. Gandum liar di map (32×32, beberapa batang emas; boleh 2 variasi)
+102. Wortel liar di map (32×32, daun hijau dengan pangkal oranye kelihatan)
+103. Ikon gandum (32×32, seikat gandum)
+104. Penanda hewan jinak (ikon hati kecil 8×8 di atas kepala hewan)

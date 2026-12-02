@@ -48,3 +48,10 @@ layered characters with female villagers and Cook.
    drops raw meat. Herds refill one animal per kind every 90 s. Livestock, pens, shearing,
    milking, hides and wolves hunting animals come later. Tuning lives in
    `GameConfig.Animals`.
+14. **Lure and tame animals like Minecraft.** Wild wheat (25 patches) and wild carrots
+   (15 patches, the owner's 50% / 30%) grow on open grass and are foraged like berries.
+   The villager you play, carrying wheat, draws cows and sheep within 8 tiles after them;
+   carrying carrots draws deer. Pressing E next to the animal with its food tames it (one
+   food is eaten): tamed animals stay near camp, only run from wolves and are saved. Milk,
+   wool and breeding come later. Placeholder crop sprites until the owner's art (ASSET_LIST
+   #101-104).

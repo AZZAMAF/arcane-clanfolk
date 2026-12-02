@@ -62,6 +62,7 @@ export type ColonySaveData = {
 	Unlocked: { [string]: boolean }, -- building and recipe ids available (ResearchConfig)
 	Research: ResearchState,
 	CraftQueue: { CraftEntry },
+	TamedAnimals: { TamedAnimalData }?, -- wild animals the clan tamed (AnimalService)
 	Colonists: { ColonistData },
 	Buildings: { TileObjectData },
 	Stockpile: { [string]: number },
@@ -102,7 +103,8 @@ export type ColonistView = {
 export type WolfView = { Id: string, X: number, Y: number, State: string } -- State: Hunt | Bite | Flee | Leave
 
 -- Kind: cow | sheep | deer. State: Idle | Graze | Rest | Walk | Run | Alert
-export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string }
+export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string, Tamed: boolean? }
+export type TamedAnimalData = { Kind: string, X: number, Y: number }
 
 export type TileChange = { Index: number, Code: string }
 

@@ -113,6 +113,7 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 	end
 	raw.Research.Completed = raw.Research.Completed or {}
 	raw.CraftQueue = raw.CraftQueue or {}
+	raw.TamedAnimals = raw.TamedAnimals or {}
 	raw.Buildings = raw.Buildings or {}
 	raw.Stockpile = raw.Stockpile or {}
 	raw.GroundItems = raw.GroundItems or {}

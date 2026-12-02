@@ -31,6 +31,39 @@ local function grassFarFromCamp(colony: Colony, index: number): boolean
 		and GridMath.manhattan(ColonyService.campCenter(colony), index) >= A.MinCampDistance
 end
 
+local function insertAnimal(colony: Colony, kind: string, x: number, y: number, tamed: boolean)
+	nextAnimal += 1
+	table.insert(colony.Animals, {
+		Id = "animal" .. nextAnimal,
+		Kind = kind,
+		X = x,
+		Y = y,
+		State = "Graze",
+		Health = A.Kinds[kind].Health,
+		Path = nil,
+		PathPos = 1,
+		StateLeft = 2 + math.random() * 4,
+		ThreatCheck = 0,
+		Tamed = if tamed then true else nil,
+	})
+end
+
+-- A villager in Play mode carrying this animal's lure food, close enough to draw it along.
+local function lurer(colony: Colony, a: Animal): ColonyService.ColonistRuntime?
+	local want = A.Kinds[a.Kind].LureItem
+	local best, bestD = nil, A.LureRadius * A.LureRadius
+	for _, c in colony.Colonists do
+		local carry = c.Carrying
+		if c.PossessedBy ~= nil and carry and carry.Item == want then
+			local d = (c.X - a.X) ^ 2 + (c.Y - a.Y) ^ 2
+			if d < bestD then
+				best, bestD = c, d
+			end
+		end
+	end
+	return best
+end
+
 local function spawn(colony: Colony, kind: string): boolean
 	local rng = Random.new()
 	-- herds keep together: start next to an animal of the same kind when there is one
@@ -51,19 +84,7 @@ local function spawn(colony: Colony, kind: string): boolean
 		end
 		local index = GridMath.toIndex(x, y)
 		if grassFarFromCamp(colony, index) then
-			nextAnimal += 1
-			table.insert(colony.Animals, {
-				Id = "animal" .. nextAnimal,
-				Kind = kind,
-				X = x,
-				Y = y,
-				State = "Graze",
-				Health = A.Kinds[kind].Health,
-				Path = nil,
-				PathPos = 1,
-				StateLeft = rng:NextNumber(2, 6),
-				ThreatCheck = 0,
-			})
+			insertAnimal(colony, kind, x, y, false)
 			return true
 		end
 	end
@@ -118,7 +139,8 @@ local function threatNear(colony: Colony, a: Animal): (number?, number?)
 	local r = A.Kinds[a.Kind].FearRadius
 	local bx, by, bd = nil, nil, r * r
 	for _, c in colony.Colonists do
-		if c.State ~= "Downed" then
+		-- tamed animals trust villagers and only run from wolves
+		if c.State ~= "Downed" and not a.Tamed then
 			local d = (c.X - a.X) ^ 2 + (c.Y - a.Y) ^ 2
 			if d < bd then
 				bx, by, bd = c.X, c.Y, d
@@ -164,7 +186,10 @@ local function idleNext(colony: Colony, a: Animal)
 		local x = math.clamp(math.round(a.X) + math.random(-5, 5), 0, N - 1)
 		local y = math.clamp(math.round(a.Y) + math.random(-5, 5), 0, N - 1)
 		local target = GridMath.toIndex(x, y)
-		if grassFarFromCamp(colony, target) and planPath(colony, a, target) then
+		local ok = if a.Tamed
+			then ColonyService.isWalkable(colony, target) and GridMath.manhattan(ColonyService.campCenter(colony), target) <= A.TamedRoam
+			else grassFarFromCamp(colony, target)
+		if ok and planPath(colony, a, target) then
 			a.State = "Walk"
 			a.StateLeft = 12
 		else
@@ -186,6 +211,21 @@ local function stepAnimal(colony: Colony, a: Animal, dt: number)
 	a.ThreatCheck -= dt
 	if a.ThreatCheck <= 0 then
 		a.ThreatCheck = 0.4
+		-- food beats fear: follow a villager carrying the lure item (Minecraft style)
+		local lead = lurer(colony, a)
+		if lead then
+			local target = GridMath.toIndex(math.clamp(math.round(lead.X), 0, N - 1), math.clamp(math.round(lead.Y), 0, N - 1))
+			if GridMath.manhattan(tileOf(a), target) > 1 and planPath(colony, a, target) then
+				a.Path = if a.Path and #a.Path > 1 then { table.unpack(a.Path, 1, #a.Path - 1) } else nil -- stop beside them
+				a.State = "Walk"
+				a.StateLeft = 1
+			else
+				a.Path = nil
+				a.State = "Idle"
+				a.StateLeft = 1
+			end
+			return
+		end
 		local tx, ty = threatNear(colony, a)
 		if tx and ty then
 			if a.State ~= "Run" then
@@ -223,6 +263,35 @@ local function stepAnimal(colony: Colony, a: Animal, dt: number)
 	elseif a.StateLeft <= 0 then
 		idleNext(colony, a)
 	end
+end
+
+-- Play mode: E while carrying an animal's lure food next to it tames it (one food is eaten).
+-- Returns true when an animal was fed.
+function AnimalService.tryFeed(colony: Colony, c: ColonyService.ColonistRuntime): boolean
+	local carry = c.Carrying
+	if not carry then
+		return false
+	end
+	local best: Animal? = nil
+	local bestDist = 1.8
+	for _, a in colony.Animals do
+		local d = math.sqrt((a.X - c.X) ^ 2 + (a.Y - c.Y) ^ 2)
+		if d < bestDist and not a.Tamed and A.Kinds[a.Kind].LureItem == carry.Item then
+			best, bestDist = a, d
+		end
+	end
+	if not best then
+		return false
+	end
+	carry.Count -= 1
+	if carry.Count <= 0 then
+		c.Carrying = nil
+	end
+	best.Tamed = true
+	best.State = "Graze"
+	best.Path = nil
+	ColonyService.notice(colony, string.format("The %s is tame now and will stay near camp.", A.Kinds[best.Kind].DisplayName))
+	return true
 end
 
 -- Play mode: an E swing at an animal within reach of (x, y). Returns true if one was hit.
@@ -268,10 +337,18 @@ function AnimalService.step(colony: Colony, dt: number)
 		-- fill each herd up to its target, at most one animal per kind per round after the start
 		local first = not rc.AnimalsSeeded
 		rc.AnimalsSeeded = true
+		if first then
+			-- tamed animals saved last session come back where they were
+			for _, t in colony.Save.TamedAnimals or {} do
+				if A.Kinds[t.Kind] then
+					insertAnimal(colony, t.Kind, t.X, t.Y, true)
+				end
+			end
+		end
 		for kindName, kind in A.Kinds do
 			local have = 0
 			for _, a in colony.Animals do
-				if a.Kind == kindName then
+				if a.Kind == kindName and not a.Tamed then -- tamed ones don't count toward the wild herd
 					have += 1
 				end
 			end

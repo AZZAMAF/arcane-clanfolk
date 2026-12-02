@@ -41,6 +41,8 @@ Config.Items = {
 	Mushroom = { DisplayName = "Mushroom", Tier = "Basic", Color = Color3.fromRGB(190, 110, 70), FoodValue = 15, Icon = "mushroom", Order = 7 },
 	RawMeat = { DisplayName = "Raw Meat", Tier = "Basic", Color = Color3.fromRGB(200, 70, 70), FoodValue = 18, Icon = "raw_meat", Order = 8 },
 	Carrot = { DisplayName = "Carrot", Tier = "Basic", Color = Color3.fromRGB(240, 130, 40), FoodValue = 20, Icon = "carrot", Order = 9 },
+	-- lures cows and sheep (deer follow carrots); not food for villagers yet (needs a mill/bread)
+	Wheat = { DisplayName = "Wheat", Tier = "Basic", Color = Color3.fromRGB(222, 190, 96), Order = 10 },
 	-- Deep (mines only, Milestone 5)
 	IronOre = { DisplayName = "Iron Ore", Tier = "Deep", Color = Color3.fromRGB(190, 130, 100), Order = 10 },
 	-- Refined (crafting, later milestones)
@@ -81,6 +83,9 @@ Config.ResourceNodes = {
 	b = { Code = "b", DisplayName = "Berry Bush", Zone = "Forage", Verb = "Foraging", Item = "Berries", Yield = 3, WorkSeconds = 2, Walkable = true },
 	r = { Code = "r", DisplayName = "Reeds", Zone = "Forage", Verb = "Cutting", Item = "Reeds", Yield = 2, WorkSeconds = 2, Walkable = true },
 	u = { Code = "u", DisplayName = "Thicket", Zone = "Chop", Verb = "Clearing", Item = "Wood", Yield = 1, WorkSeconds = 2, Walkable = false },
+	-- wild crops (REVISIONS #14): forage them, carry them to lure animals
+	w = { Code = "w", DisplayName = "Wild Wheat", Zone = "Forage", Verb = "Cutting", Item = "Wheat", Yield = 2, WorkSeconds = 2, Walkable = true },
+	k = { Code = "k", DisplayName = "Wild Carrot", Zone = "Forage", Verb = "Pulling", Item = "Carrot", Yield = 2, WorkSeconds = 2, Walkable = true },
 } :: { [string]: ResourceNodeDef }
 
 function Config.foodItems(): { string }

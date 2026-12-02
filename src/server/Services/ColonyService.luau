@@ -84,6 +84,7 @@ export type Animal = {
 	PathPos: number,
 	StateLeft: number, -- seconds until the animal picks its next idle behaviour
 	ThreatCheck: number, -- seconds until it looks around for villagers and wolves again
+	Tamed: boolean?, -- fed its lure food by a villager: stays near camp, saved
 }
 
 type Pending = {
@@ -698,7 +699,7 @@ end
 function ColonyService.animalViews(colony: Colony): { Types.AnimalView }
 	local list = {}
 	for _, a in colony.Animals do
-		table.insert(list, { Id = a.Id, Kind = a.Kind, X = a.X, Y = a.Y, State = a.State })
+		table.insert(list, { Id = a.Id, Kind = a.Kind, X = a.X, Y = a.Y, State = a.State, Tamed = a.Tamed == true })
 	end
 	return list
 end
@@ -804,6 +805,13 @@ end
 function ColonyService.serialize(colony: Colony): Types.ColonySaveData
 	local save = colony.Save
 	save.Map.Resources = table.concat(colony.Resources)
+	local tamed = {}
+	for _, a in colony.Animals do
+		if a.Tamed then
+			table.insert(tamed, { Kind = a.Kind, X = math.round(a.X), Y = math.round(a.Y) })
+		end
+	end
+	save.TamedAnimals = tamed
 	save.Zones = table.concat(colony.Zones)
 	save.Buildings = buildingList(colony)
 	save.GroundItems = groundList(colony, true)
@@ -859,6 +867,10 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 	save.Day = save.Day or 1
 	save.Clock = save.Clock or GameConfig.DayNight.StartClock
 	ColonyService.ensureStarterZones(colony)
+	-- saves from before wild crops existed get their wheat and carrots once (REVISIONS #14)
+	if not table.find(colony.Resources, "w") and not table.find(colony.Resources, "k") then
+		MapGen.addWildCrops(colony.Terrain, colony.Resources, save.Map.Seed)
+	end
 	return colony
 end
 
