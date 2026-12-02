@@ -677,6 +677,7 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		Traits = data.Traits,
 		MageClass = data.MageClass,
 		Outfit = data.Outfit or "Lumberjack",
+		Job = data.Job,
 		Origin = data.Origin or "Founder",
 		Equipment = data.Equipment or {},
 		EquipmentLocked = data.EquipmentLocked or {},
@@ -1095,6 +1096,29 @@ local function onSetPriority(player: Player, colonistId: any, job: any, value: a
 	end
 end
 
+-- The player picks one job for a villager (REVISIONS #9): that job goes first, everyone
+-- still helps haul, the rest is switched off. nil ("Any") puts every job back to default.
+local function onSetJob(player: Player, colonistId: any, job: any)
+	local colony = ColonyService.getForRequest(player)
+	if not colony or typeof(colonistId) ~= "string" then
+		return
+	end
+	if job ~= nil and (typeof(job) ~= "string" or not table.find(GameConfig.JobTypes, job)) then
+		return
+	end
+	local c = ColonyService.findColonist(colony, colonistId)
+	if not c then
+		return
+	end
+	c.Data.Job = job
+	for _, j in GameConfig.JobTypes do
+		c.Data.Priorities[j] = if job == nil then GameConfig.DefaultPriority
+			elseif j == job then 1
+			elseif j == "Haul" then 3
+			else 0
+	end
+end
+
 -- Lifecycle -----------------------------------------------------------------------
 
 local function saveColony(colony: Colony, release: boolean)
@@ -1141,6 +1165,7 @@ function ColonyService.init()
 	Net.event("CancelArea").OnServerEvent:Connect(onCancelArea)
 	Net.event("PlaceBlueprint").OnServerEvent:Connect(onPlaceBlueprint)
 	Net.event("SetPriority").OnServerEvent:Connect(onSetPriority)
+	Net.event("SetJob").OnServerEvent:Connect(onSetJob)
 	Net.func("GetColonySnapshot").OnServerInvoke = function(player: Player): any
 		local colony = colonies[player]
 		if not colony then

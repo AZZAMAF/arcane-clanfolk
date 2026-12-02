@@ -288,7 +288,7 @@ local function makeColonistSprite(id: string): ColonistSprite
 
 	local image: ImageLabel? = nil
 	local body: Frame? = nil
-	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil, id)
+	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Job else nil, id)
 	local art = GameArt.villager(artName, false)
 	if art then
 		local label = Instance.new("ImageLabel")
@@ -550,7 +550,7 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	local image = s.Image
 	if image then
 		-- the art changes with the villager's role: a new mage class swaps the drawing
-		local artName = GameArt.villagerNameFor(view.MageClass, view.Outfit, id)
+		local artName = GameArt.villagerNameFor(view.MageClass, view.Job, id)
 		if artName ~= s.ArtName then
 			s.ArtName = artName
 			s.Pose = ""

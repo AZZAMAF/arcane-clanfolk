@@ -69,3 +69,7 @@ layered characters with female villagers and Cook.
    the mouse points (attack, gather, pick up, drink); E still works. The equipped weapon (or
    tool) is drawn in the villager's hand. Wild wheat now uses the golden ripe-wheat art.
    There is no stamina stat yet; the card shows health and activity.
+   *Built 2026-12-02:* a "Job" button on the villager card cycles Any / Gather / Craft /
+   Farm / Build / Haul / Guard. A job sets that priority to 1, Haul to 3 and the rest off;
+   Any resets every job to 3. Villagers look plain until given a job (Gather wears the
+   lumberjack clothes, Farm the farmer clothes); mage classes still override.

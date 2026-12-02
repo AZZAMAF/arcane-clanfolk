@@ -24,6 +24,7 @@ Net.Events = {
 	"Equip", -- client -> server: (colonistId, slot, itemId or nil to unequip)
 	"SetSlotLock", -- client -> server: (colonistId, slot, locked)
 	"CommandAttack", -- client -> server: (colonistId, wolf or animal id) the villager hunts it down
+	"SetJob", -- client -> server: (colonistId, job or nil for Any)
 }
 
 Net.Functions = {

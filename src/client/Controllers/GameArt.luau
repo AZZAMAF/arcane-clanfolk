@@ -134,10 +134,10 @@ local MAGE_VILLAGER: { [string]: string } = {
 	Biomancer = "biomancer",
 	Geomancer = "geomancer",
 }
+-- clothes follow the player-chosen job; everyone else starts plain (REVISIONS #9)
 local OUTFIT_VILLAGER: { [string]: string } = {
-	Lumberjack = "lumberjack",
-	Miner = "miner",
-	Farmer = "farmer",
+	Gather = "lumberjack",
+	Farm = "farmer",
 	Cook = "cook",
 }
 

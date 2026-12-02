@@ -26,7 +26,7 @@ is pushed to GitHub; `main` is behind and has none of this.
 
 ## Next features (owner's agreed order, REVISIONS.md)
 
-1. Manual job assignment and plain starting villagers (#9).
+1. ~~Manual job assignment and plain starting villagers (#9)~~ built (Job button on the card).
 2. Classes as support with villager level 10 unlock and a "became a <class>" notice (#10).
 3. Cook job (#11), Guard job fighting wolves on their own, hides and waterskin.
 

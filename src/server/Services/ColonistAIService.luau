@@ -604,19 +604,28 @@ local function tryFarm(colony: Colony, c: ColonistRuntime): boolean
 	local reap, sow = {}, {}
 	local seeds: { [string]: boolean } = {}
 	for kind, def in GameConfig.Crops do
-		seeds[kind] = (colony.Save.Stockpile[def.Seed] or 0) > 0
+		if (colony.Save.Stockpile[def.Seed] or 0) > 0 then
+			seeds[kind] = true
+		end
 	end
-	for i = 1, NN do
-		local key = "F:" .. i
-		if FarmingService.isRipe(colony, i) then
+	-- ripe crops come from the crop table; empty field tiles from the zone string. Keys are
+	-- only built for real candidates (building one per tile every think was costly).
+	for i, crop in colony.Crops do
+		if crop.Stage >= GameConfig.CropStages then
+			local key = "F:" .. i
 			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
 				table.insert(reap, { Index = i, Key = key })
 			end
-		else
+		end
+	end
+	if next(seeds) ~= nil then
+		for i = 1, NN do
 			local kind = FarmingService.fieldCrop(colony, i)
-			if kind and seeds[kind] and colony.Crops[i] == nil and colony.BuildingAt[i] == nil
-				and not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
-				table.insert(sow, { Index = i, Key = key })
+			if kind and seeds[kind] and colony.Crops[i] == nil and colony.BuildingAt[i] == nil then
+				local key = "F:" .. i
+				if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+					table.insert(sow, { Index = i, Key = key })
+				end
 			end
 		end
 	end

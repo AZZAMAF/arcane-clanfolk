@@ -75,6 +75,7 @@ local cardSkills: { [string]: TextLabel } = {}
 local cardTraits: Frame
 local cardSlots: { [string]: Frame } = {}
 local slotMenu: Frame? = nil -- equip picker opened from a card slot
+local cardJobButton: TextButton? = nil
 
 local function closeSlotMenu()
 	if slotMenu then
@@ -156,7 +157,7 @@ end
 -- Shows a villager's character art in an ImageLabel; headOnly crops to the face.
 local function showPortrait(label: ImageLabel, view: Types.ColonistView, headOnly: boolean)
 	-- same 32 px drawing the map shows (GameArt), so card and map match
-	local art = GameArt.villager(GameArt.villagerNameFor(view.MageClass, view.Outfit, view.Id), false)
+	local art = GameArt.villager(GameArt.villagerNameFor(view.MageClass, view.Job, view.Id), false)
 	if art and UserArt.apply(label, art) then
 		if headOnly then
 			-- the head is about the top 45% of these chibi drawings
@@ -386,6 +387,9 @@ local function refreshCard()
 			lock.Size = UDim2.fromOffset(12, 12)
 			lock.TextColor3 = UITheme.Accent
 		end
+	end
+	if cardJobButton then
+		cardJobButton.Text = "Job: " .. (view.Job or "Any")
 	end
 	local mine = view.PossessedBy == player.UserId
 	UITheme.setActive(playButton, mine)
@@ -682,6 +686,28 @@ local function buildCard(gui: ScreenGui)
 			end
 		end)
 	end
+
+	-- JOB: click cycles Any -> each job type; the server sets the priorities to match
+	local jobButton = UITheme.button("Job: Any", inner)
+	jobButton.Position = UDim2.fromOffset(8, 374)
+	jobButton.Size = UDim2.new(1, -16, 0, 30)
+	jobButton.TextSize = 15
+	local JOB_CYCLE: { string } = { "Any" } -- "Any" stands for no job (nil on the server)
+	for _, j in GameConfig.JobTypes do
+		table.insert(JOB_CYCLE, j)
+	end
+	jobButton.MouseButton1Click:Connect(function()
+		local id = State.SelectedColonist
+		local view = if id then State.Colonists[id] else nil
+		if not id or not view then
+			return
+		end
+		local current = table.find(JOB_CYCLE, view.Job or "Any") or 1
+		local nextJob = JOB_CYCLE[current % #JOB_CYCLE + 1]
+		Net.event("SetJob"):FireServer(id, if nextJob == "Any" then nil else nextJob)
+		jobButton.Text = "Job: " .. nextJob
+	end)
+	cardJobButton = jobButton
 
 	-- PLAY / RELEASE
 	local play = UITheme.button("PLAY", inner)

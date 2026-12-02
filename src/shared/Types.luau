@@ -17,7 +17,8 @@ export type ColonistData = {
 	Needs: Needs, -- 0-100
 	Traits: { string },
 	Age: number,
-	Outfit: string?, -- Lumberjack | Miner | Farmer: picks the character art (mage class overrides it)
+	Outfit: string?, -- legacy starting outfit; no longer picks the art (Job does, REVISIONS #9)
+	Job: string?, -- player-chosen job (GameConfig.JobTypes) or nil for "Any"
 	Origin: string?, -- Founder | Refugee | Recruit (PRD 3.1c). Founders never betray.
 	-- Milestone 7: slot (Head | Body | Tool | Weapon | Accessory) -> item id. Gear modifies skills/needs.
 	Equipment: { [string]: string }?,
@@ -94,6 +95,7 @@ export type ColonistView = {
 	Traits: { string },
 	MageClass: string,
 	Outfit: string,
+	Job: string?,
 	Origin: string,
 	Equipment: { [string]: string }, -- slot -> item id
 	EquipmentLocked: { [string]: boolean },
