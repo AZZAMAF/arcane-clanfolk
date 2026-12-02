@@ -1,7 +1,7 @@
 # Daftar Aset Clanquest
 
 Status per baris: **[x]** sudah jadi, **[!]** perlu digambar ulang, **[ ]** belum dibuat.
-Ringkas: 19 sudah + 9 kelompok lama di bagian K, 2 gambar ulang, 89 belum. (Diperbarui 2026-12-02.)
+Ringkas: 20 sudah + 9 kelompok lama di bagian K, 1 gambar ulang, 89 belum. (Diperbarui 2026-12-02.)
 
 Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
 menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
@@ -159,7 +159,7 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## I. Tambahan
 
-[!] 101. Gandum liar di map. Batang tipisnya cokelat-abu, jadi ikut kebuang sebagai latar. Pakai batang yang lebih kontras (kuning tua dengan outline gelap), ±32×40.  **(gambar ulang)**
+[x] 101. Gandum liar di map  (sudah jadi; batangnya agak putus-putus, boleh dipertebal kalau mau)
 [x] 102. Wortel liar di map  (sudah jadi)
 [x] 103. Ikon gandum  (sudah jadi)
 [x] 104. Penanda hewan jinak (hati)  (sudah jadi)
@@ -170,8 +170,9 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [x] 106. Ikon karung biji gandum  (sudah jadi)
 [x] 107. Wortel tahap 1-4 (biji, tunas, tumbuh, siap panen)  (sudah jadi)
 [x] 108. Gandum tahap 1-3  (sudah jadi)
-[!] 109. Gandum tahap 4 (siap panen). Masalahnya sama kayak #101: batang tipis kebuang.
-   ±32×40, batang kuning tua kontras.  **(gambar ulang)**
+[!] 109. Gandum tahap 4 (siap panen). Batangnya cokelat-abu, terlalu mirip latar kotak-kotak
+   palsu dari Gemini, jadi ikut kebuang. Cukup generate ulang di Gemini dengan **latar polos
+   magenta (#FF00FF)** dan batang 2 pixel, nggak perlu gambar ulang dari nol.  **(gambar ulang)**
 [ ] 110. Petak ladang dicangkul (tile 32×32 tanah gelap bergaris), kering dan basah
 
 ## K. Sudah jadi sebelumnya (dicatat supaya bisa dilacak)

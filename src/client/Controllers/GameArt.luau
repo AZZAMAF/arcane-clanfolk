@@ -150,6 +150,7 @@ local RESOURCE_PROPS: { [string]: { string } } = {
 	b = { "berrybush" },
 	u = { "flowerbush", "fern" },
 	k = { "wild_carrot" },
+	w = { "wild_wheat" },
 }
 GameArt.ResourceCodes = {} :: { [string]: boolean }
 for code in RESOURCE_PROPS do
