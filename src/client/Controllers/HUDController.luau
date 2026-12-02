@@ -404,7 +404,7 @@ function HUDController.init(parent: Instance)
 		counterLabels[id] = n
 	end
 
-	local buttons = chip(3, 220)
+	local buttons = chip(3, 330) -- three buttons: Research, Craft, Clan
 	local ideasButton = UITheme.button("Research (I)", buttons)
 	ideasButton.Position = UDim2.fromOffset(2, 2)
 	ideasButton.Size = UDim2.new(1 / 3, -4, 1, -4)
@@ -432,7 +432,7 @@ function HUDController.init(parent: Instance)
 	local function fitTop()
 		local cam = workspace.CurrentCamera
 		local width = if cam then cam.ViewportSize.X else 1200
-		local needed = 230 + 86 * #TOP_COUNTERS + 220 + 12 + 330
+		local needed = 230 + 86 * #TOP_COUNTERS + 330 + 12 + 330
 		topScale.Scale = math.min(1, width / needed)
 	end
 	fitTop()
