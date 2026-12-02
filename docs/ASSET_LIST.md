@@ -1,7 +1,7 @@
 # Daftar Aset Clanquest
 
 Status per baris: **[x]** sudah jadi, **[!]** perlu digambar ulang, **[ ]** belum dibuat.
-Ringkas: 20 sudah + 9 kelompok lama di bagian K, 1 gambar ulang, 89 belum. (Diperbarui 2026-12-02.)
+Ringkas: 21 sudah + 9 kelompok lama di bagian K, 0 gambar ulang, 89 belum. (Diperbarui 2026-12-02.)
 
 Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
 menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
@@ -15,6 +15,8 @@ mengolah gambar**. Jadi file harus langsung siap pakai:
 - **Satu aset per file.** Nama file huruf kecil pakai garis bawah, misalnya `cow_walk.png`.
 - Cahaya dari **kiri atas**. Tampak **atas-depan** (seperti mockup map kamu).
 - Hewan dan serigala menghadap **kanan** (game membalik sendiri untuk arah kiri).
+- Minta Gemini pakai **latar polos magenta (#FF00FF)**, jangan "transparan" (dia melukis
+  kotak-kotak palsu yang sering nyaru sama warna objek).
 - Taruh file di folder `~/Games/arcane-clanfolk/art/incoming/`, lalu bilang ke Claude.
 
 Yang sudah jadi (tidak perlu dibuat lagi): props pohon/semak/batu, serigala (diam, jalan,
@@ -170,9 +172,7 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [x] 106. Ikon karung biji gandum  (sudah jadi)
 [x] 107. Wortel tahap 1-4 (biji, tunas, tumbuh, siap panen)  (sudah jadi)
 [x] 108. Gandum tahap 1-3  (sudah jadi)
-[!] 109. Gandum tahap 4 (siap panen). Batangnya cokelat-abu, terlalu mirip latar kotak-kotak
-   palsu dari Gemini, jadi ikut kebuang. Cukup generate ulang di Gemini dengan **latar polos
-   magenta (#FF00FF)** dan batang 2 pixel, nggak perlu gambar ulang dari nol.  **(gambar ulang)**
+[x] 109. Gandum tahap 4 (siap panen)  (sudah jadi; dari versi latar magenta)
 [ ] 110. Petak ladang dicangkul (tile 32×32 tanah gelap bergaris), kering dan basah
 
 ## K. Sudah jadi sebelumnya (dicatat supaya bisa dilacak)
