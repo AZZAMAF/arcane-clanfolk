@@ -162,6 +162,7 @@ GameConfig.Sounds = {
 	Unlock = { Id = 136993031050456, Volume = 0.6 }, -- SuccessSfx
 	MusicDay = { Id = 9112831284, Volume = 0.25 }, -- Morning Birds 1
 	MusicNight = { Id = 179507208, Volume = 0.25 }, -- Night Ambience
+	Ocean = { Id = 137826155053556, Volume = 0.5 }, -- Ocean waves on the beach; louder the more sea and sand is on screen
 } :: { [string]: { Id: number, Volume: number } }
 
 -- Play mode (manual control of one colonist)

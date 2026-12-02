@@ -9,6 +9,7 @@ local ConfigFolder = Shared:WaitForChild("Config")
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local State = require(script.Parent.ClientColonyState)
+local PixelMapRenderer = require(script.Parent.PixelMapRenderer)
 
 local SoundController = {}
 
@@ -53,7 +54,7 @@ end
 
 function SoundController.init()
 	for name in GameConfig.Sounds do
-		make(name, name == "MusicDay" or name == "MusicNight")
+		make(name, name == "MusicDay" or name == "MusicNight" or name == "Ocean")
 	end
 
 	State.ResourceGone:Connect(function(_index: number, oldCode: string)
@@ -89,6 +90,39 @@ function SoundController.init()
 			biting[w.Id] = now
 		end
 	end)
+
+	-- beach ambience: share of sea and sand tiles around the camera centre (radius shrinks as
+	-- you zoom in) sets the ocean loop's volume; it fades in and out instead of jumping
+	local ocean = sounds.Ocean
+	if ocean then
+		ocean.Volume = 0
+		ocean:Play()
+		local full = GameConfig.Sounds.Ocean.Volume
+		local N = GameConfig.GridSize
+		task.spawn(function()
+			while true do
+				local cx, cy, tilePx = PixelMapRenderer.cameraCenter()
+				local r = math.clamp(math.floor(600 / tilePx), 4, 14)
+				local coast, total = 0, 0
+				for y = math.floor(cy) - r, math.floor(cy) + r, 2 do
+					for x = math.floor(cx) - r, math.floor(cx) + r, 2 do
+						total += 1
+						if x < 0 or y < 0 or x >= N or y >= N then
+							coast += 1 -- off the island is open sea
+						else
+							local t = State.Terrain[y * N + x + 1]
+							if t == "W" or t == "S" then
+								coast += 1
+							end
+						end
+					end
+				end
+				local target = full * math.clamp(coast / math.max(1, total) * 1.6, 0, 1)
+				ocean.Volume += (target - ocean.Volume) * 0.25
+				task.wait(0.25)
+			end
+		end)
+	end
 
 	-- music: crossfade-free switch between the day and night loop
 	task.spawn(function()

@@ -167,6 +167,12 @@ local function applyCamera()
 	world.Position = UDim2.fromOffset(math.floor(size.X / 2 - camX * px), math.floor(size.Y / 2 - camY * px))
 end
 
+-- Tile coordinate at the centre of the screen and the on-screen size of a tile (SoundController
+-- uses it for the beach ambience).
+function PixelMapRenderer.cameraCenter(): (number, number, number)
+	return camX, camY, ZOOMS[zoomIndex]
+end
+
 function PixelMapRenderer.centerOn(x: number, y: number)
 	camX = math.clamp(x + 0.5, 0, N)
 	camY = math.clamp(y + 0.5, 0, N)
