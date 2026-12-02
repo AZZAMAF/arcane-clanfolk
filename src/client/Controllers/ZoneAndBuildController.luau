@@ -113,6 +113,18 @@ local function setTool(tool: Tool)
 	dragStartX, dragStartY = nil, nil
 end
 
+-- Pressing the active tool again (button or hotkey) switches back to Select, so villagers
+-- can be clicked again without hunting for the Select button.
+local function toggleTool(kind: string)
+	if kind == "Build" then
+		setTool(if current.Kind == "Build" then { Kind = "Select" } else { Kind = "Build" })
+	elseif kind ~= "Select" and toolKey(current) == kind then
+		setTool({ Kind = "Select" })
+	else
+		ZoneAndBuildController.setTool(kind)
+	end
+end
+
 function ZoneAndBuildController.setTool(kind: string)
 	if kind == "Select" or kind == "Cancel" then
 		setTool({ Kind = kind })
@@ -324,15 +336,7 @@ function ZoneAndBuildController.init(parent: Instance)
 			return t.Tip .. "  [" .. t.Hotkey .. "]", t.Help
 		end)
 		b.MouseButton1Click:Connect(function()
-			if t.Key == "Build" then
-				if current.Kind == "Build" and current.Building == nil then
-					setTool({ Kind = "Select" })
-				else
-					setTool({ Kind = "Build" })
-				end
-			else
-				ZoneAndBuildController.setTool(t.Key)
-			end
+			toggleTool(t.Key)
 		end)
 	end
 
@@ -393,17 +397,17 @@ function ZoneAndBuildController.init(parent: Instance)
 		if key == Enum.KeyCode.One then
 			ZoneAndBuildController.setTool("Select")
 		elseif key == Enum.KeyCode.Two or key == Enum.KeyCode.B then
-			setTool({ Kind = "Build" })
+			toggleTool("Build")
 		elseif key == Enum.KeyCode.Three then
-			ZoneAndBuildController.setTool("Chop")
+			toggleTool("Chop")
 		elseif key == Enum.KeyCode.Four then
-			ZoneAndBuildController.setTool("Mine")
+			toggleTool("Mine")
 		elseif key == Enum.KeyCode.Five then
-			ZoneAndBuildController.setTool("Forage")
+			toggleTool("Forage")
 		elseif key == Enum.KeyCode.Six then
-			ZoneAndBuildController.setTool("Stockpile")
+			toggleTool("Stockpile")
 		elseif key == Enum.KeyCode.X then
-			ZoneAndBuildController.setTool("Cancel")
+			toggleTool("Cancel")
 		elseif key == Enum.KeyCode.Escape then
 			setTool({ Kind = "Select" })
 			State.select(nil)

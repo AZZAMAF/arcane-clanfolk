@@ -430,8 +430,14 @@ local function refresh()
 	end
 end
 
+-- Called when the Clan panel opens, so the HUD can close its other panels (one panel at a time).
+ColonistUIController.onOpen = nil :: (() -> ())?
+
 function ColonistUIController.toggle(force: boolean?)
 	panel.Visible = if force ~= nil then force else not panel.Visible
+	if panel.Visible and ColonistUIController.onOpen then
+		(ColonistUIController.onOpen :: () -> ())()
+	end
 	refresh()
 end
 

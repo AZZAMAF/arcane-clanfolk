@@ -321,13 +321,22 @@ function HUDController.toast(text: string, highlight: boolean?, iconItem: string
 	end)
 end
 
+-- One panel at a time: opening Research, Craft or Clan closes the other two.
 local function toggleIdeas(force: boolean?)
 	ideasPanel.Visible = if force ~= nil then force else not ideasPanel.Visible
+	if ideasPanel.Visible then
+		craftPanel.Visible = false
+		ColonistUIController.toggle(false)
+	end
 	refreshIdeas()
 end
 
 local function toggleCraft(force: boolean?)
 	craftPanel.Visible = if force ~= nil then force else not craftPanel.Visible
+	if craftPanel.Visible then
+		ideasPanel.Visible = false
+		ColonistUIController.toggle(false)
+	end
 	refreshCraft()
 end
 
@@ -530,6 +539,11 @@ function HUDController.init(parent: Instance)
 	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	toastLayout.Parent = holder
 	toastHolder = holder
+
+	ColonistUIController.onOpen = function()
+		toggleIdeas(false)
+		toggleCraft(false)
+	end
 
 	refreshResources()
 	State.StockpileChanged:Connect(function()
