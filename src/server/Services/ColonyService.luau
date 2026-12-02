@@ -170,7 +170,7 @@ local function makeColonist(id: string, rng: Random, x: number, y: number, used:
 		Priorities = priorities,
 		Needs = { Hunger = rng:NextInteger(70, 95), Warmth = 100, Sleep = rng:NextInteger(65, 95), Mana = 0, Thirst = rng:NextInteger(75, 95), Health = 100 },
 		Traits = { TRAITS[rng:NextInteger(1, #TRAITS)] },
-		Age = rng:NextInteger(18, 42),
+		Age = rng:NextInteger(15, 42), -- under 18 is a teen (CosmeticsConfig.TeenBelow)
 		Outfit = outfit,
 		Origin = "Founder",
 		Equipment = {},
@@ -682,6 +682,8 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		Origin = data.Origin or "Founder",
 		Equipment = data.Equipment or {},
 		EquipmentLocked = data.EquipmentLocked or {},
+		Cosmetics = data.Cosmetics or {},
+		Age = data.Age or 20,
 		PossessedBy = c.PossessedBy,
 		Progress = progress,
 	}

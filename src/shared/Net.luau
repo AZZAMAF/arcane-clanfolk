@@ -25,10 +25,15 @@ Net.Events = {
 	"SetSlotLock", -- client -> server: (colonistId, slot, locked)
 	"CommandAttack", -- client -> server: (colonistId, wolf or animal id) the villager hunts it down
 	"SetJob", -- client -> server: (colonistId, job or nil for Any)
+	"BuyCosmetic", -- client -> server: (cosmeticId) pays premium Mana
+	"SetCosmetic", -- client -> server: (colonistId, slot, cosmeticId or "None" or nil for the starter)
+	"BuyMana", -- client -> server: (pack index) prompts a Robux purchase
+	"ProfileUpdated", -- server -> client: ({ Mana, Owned })
 }
 
 Net.Functions = {
 	"GetColonySnapshot",
+	"GetProfile",
 }
 
 function Net.setupServer()

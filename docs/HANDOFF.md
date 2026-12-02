@@ -40,3 +40,24 @@ is pushed to GitHub; `main` is behind and has none of this.
   (Studio runs in the Vinegar flatpak and only sees ~/Documents).
 - Never rename the DataStore `ArcaneClanfolk_Colonies_v2`.
 - Make a to-do list, do it all, stop only for hard choices.
+
+## Cosmetics and premium Mana (2026-12-02)
+
+Owner decisions: cosmetics for every villager (not 5 fixed NPCs); five body types by age
+(baby <3, child <13, teen <18, adult male/female); cosmetics beat job outfits (the job
+shows as the tool in hand); looks only, never stats.
+
+- `src/shared/Config/CosmeticsConfig.luau`: items (slot, art, price in premium Mana), Robux
+  mana packs (`ProductId = 0` until the owner creates Developer Products), Studio start Mana.
+- `src/shared/Appearance.luau`: gender, skin, body type and starter hair from id + age.
+- `src/server/Services/CosmeticService.luau`: profiles in DataStore `Clanquest_Profiles_v1`
+  (separate from colony saves): Mana, Owned, Receipts. Remotes BuyCosmetic, SetCosmetic,
+  BuyMana, ProfileUpdated, GetProfile. ProcessReceipt grants Mana only after a save succeeds.
+- Colonist data gets `Cosmetics` (slot -> id or "None"). Founders are 15-42, so some are teens.
+  Babies and children never work (ColonistAIService).
+- Client: `ShopController` (key M); villager card Wardrobe buttons cycle Auto/None/owned.
+  `GameArt.villagerNameFor` stacks layers only when body and every worn piece are 32x48
+  canvas drawings; otherwise the old full drawing (smaller for young villagers). The shop
+  shows "Coming soon" for cosmetics without canvas art.
+- To do: owner draws canvas-aligned layers (ASSET_LIST A, A2); create Developer Products
+  and paste ids; births/aging so babies and children appear.

@@ -288,7 +288,8 @@ local function makeColonistSprite(id: string): ColonistSprite
 
 	local image: ImageLabel? = nil
 	local body: Frame? = nil
-	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Job else nil, id)
+	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Job else nil, id,
+		if view then view.Cosmetics else nil, if view then view.Age else nil)
 	local art = GameArt.villager(artName, false)
 	if art then
 		local label = Instance.new("ImageLabel")
@@ -550,7 +551,7 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	local image = s.Image
 	if image then
 		-- the art changes with the villager's role: a new mage class swaps the drawing
-		local artName = GameArt.villagerNameFor(view.MageClass, view.Job, id)
+		local artName = GameArt.villagerNameFor(view.MageClass, view.Job, id, view.Cosmetics, view.Age)
 		if artName ~= s.ArtName then
 			s.ArtName = artName
 			s.Pose = ""
@@ -579,7 +580,8 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 				then UserArt.walkOf(pose .. (if mirrored then "|m" else ""), standing, walkFrame)
 				else standing
 			if art and UserArt.apply(image, art) then
-				image.Size = UDim2.fromScale(art.W / ART, art.H / ART)
+				local grow = GameArt.villagerScale(pose)
+				image.Size = UDim2.fromScale(art.W / ART * grow, art.H / ART * grow)
 				-- held item: weapon first, else tool; bottom of the handle at the front hand
 				local held = image:FindFirstChild("Held") :: ImageLabel?
 				if held then

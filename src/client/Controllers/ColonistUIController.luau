@@ -19,6 +19,7 @@ local Types = require(Shared:WaitForChild("Types"))
 local ConfigFolder = Shared:WaitForChild("Config")
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local CosmeticsConfig = require(ConfigFolder:WaitForChild("CosmeticsConfig"))
 
 local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
@@ -76,6 +77,7 @@ local cardTraits: Frame
 local cardSlots: { [string]: Frame } = {}
 local slotMenu: Frame? = nil -- equip picker opened from a card slot
 local cardJobButton: TextButton? = nil
+local cardWardrobe: { [string]: TextButton } = {} -- cosmetic slot -> cycle button
 
 local function closeSlotMenu()
 	if slotMenu then
@@ -157,7 +159,7 @@ end
 -- Shows a villager's character art in an ImageLabel; headOnly crops to the face.
 local function showPortrait(label: ImageLabel, view: Types.ColonistView, headOnly: boolean)
 	-- same 32 px drawing the map shows (GameArt), so card and map match
-	local art = GameArt.villager(GameArt.villagerNameFor(view.MageClass, view.Job, view.Id), false)
+	local art = GameArt.villager(GameArt.villagerNameFor(view.MageClass, view.Job, view.Id, view.Cosmetics, view.Age), false)
 	if art and UserArt.apply(label, art) then
 		if headOnly then
 			-- the head is about the top 45% of these chibi drawings
@@ -391,6 +393,11 @@ local function refreshCard()
 	if cardJobButton then
 		cardJobButton.Text = "Job: " .. (view.Job or "Any")
 	end
+	for slot, b in cardWardrobe do
+		local pick = view.Cosmetics and view.Cosmetics[slot]
+		local def = if pick then CosmeticsConfig.Items[pick] else nil
+		b.Text = slot .. "\n" .. (if pick == "None" then "None" elseif def then def.DisplayName else "Auto")
+	end
 	local mine = view.PossessedBy == player.UserId
 	UITheme.setActive(playButton, mine)
 	playButton.Text = if mine then "PLAYING" else "PLAY"
@@ -538,10 +545,10 @@ local function buildCard(gui: ScreenGui)
 	local outer, inner = UITheme.panel("Villager", gui)
 	outer.AnchorPoint = Vector2.new(1, 0.5)
 	outer.Position = UDim2.new(1, -10, 0.5, -20)
-	outer.Size = UDim2.fromOffset(CARD_W, 520)
+	outer.Size = UDim2.fromOffset(CARD_W, 562)
 	outer.Visible = false
 	card = outer
-	fitScale(outer, CARD_W + 20, 560)
+	fitScale(outer, CARD_W + 20, 602)
 
 	local portraitFrame = Instance.new("Frame")
 	portraitFrame.BackgroundColor3 = UITheme.ParchmentDark
@@ -708,6 +715,41 @@ local function buildCard(gui: ScreenGui)
 		jobButton.Text = "Job: " .. nextJob
 	end)
 	cardJobButton = jobButton
+
+	-- WARDROBE: each button cycles Auto (free starter) -> None -> owned cosmetics for that
+	-- slot. Cosmetics are bought in the Shop (M); they only change looks.
+	local wardW = (CARD_W - 16) / #CosmeticsConfig.Slots
+	for i, slot in CosmeticsConfig.Slots do
+		local b = UITheme.button(slot .. "\nAuto", inner)
+		b.Position = UDim2.fromOffset(8 + (i - 1) * wardW + 1, 410)
+		b.Size = UDim2.fromOffset(wardW - 2, 36)
+		b.TextSize = 11
+		b.TextWrapped = true
+		b.MouseButton1Click:Connect(function()
+			local id = State.SelectedColonist
+			local view = if id then State.Colonists[id] else nil
+			if not id or not view then
+				return
+			end
+			local options: { string } = { "Auto", "None" }
+			local owned = {}
+			for cid, def in CosmeticsConfig.Items do
+				if def.Slot == slot and (def.Price == 0 or State.Owned[cid]) then
+					table.insert(owned, cid)
+				end
+			end
+			table.sort(owned, function(a, c)
+				return CosmeticsConfig.Items[a].Order < CosmeticsConfig.Items[c].Order
+			end)
+			for _, cid in owned do
+				table.insert(options, cid)
+			end
+			local current = (view.Cosmetics and view.Cosmetics[slot]) or "Auto"
+			local nextPick = options[(table.find(options, current) or 1) % #options + 1]
+			Net.event("SetCosmetic"):FireServer(id, slot, if nextPick == "Auto" then nil else nextPick)
+		end)
+		cardWardrobe[slot] = b
+	end
 
 	-- PLAY / RELEASE
 	local play = UITheme.button("PLAY", inner)

@@ -54,6 +54,26 @@ State.CraftQueueChanged = Signal.new() -- ()
 State.Notice = Signal.new() -- (string)
 State.SelectionChanged = Signal.new() -- (string?)
 
+-- cosmetics profile (CosmeticService): premium Mana and owned cosmetic ids
+State.Mana = 0
+State.Owned = {} :: { [string]: boolean }
+State.ProfileChanged = Signal.new() -- ()
+
+function State.applyProfile(p: any)
+	if typeof(p) ~= "table" then
+		return
+	end
+	State.Mana = if typeof(p.Mana) == "number" then p.Mana else 0
+	local owned = {}
+	if typeof(p.Owned) == "table" then
+		for _, id in p.Owned do
+			owned[id] = true
+		end
+	end
+	State.Owned = owned
+	State.ProfileChanged:Fire()
+end
+
 -- Locally changed priorities are kept for a moment so an older server update
 -- doesn't make the cell flicker back.
 local priorityHold: { [string]: { Value: number, Until: number } } = {}

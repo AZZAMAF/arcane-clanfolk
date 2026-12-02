@@ -21,6 +21,7 @@ local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
 local ColonistUIController = require(script.Parent.ColonistUIController)
+local ShopController = require(script.Parent.ShopController)
 
 local HUDController = {}
 
@@ -321,12 +322,13 @@ function HUDController.toast(text: string, highlight: boolean?, iconItem: string
 	end)
 end
 
--- One panel at a time: opening Research, Craft or Clan closes the other two.
+-- One panel at a time: opening Research, Craft, Clan or Shop closes the others.
 local function toggleIdeas(force: boolean?)
 	ideasPanel.Visible = if force ~= nil then force else not ideasPanel.Visible
 	if ideasPanel.Visible then
 		craftPanel.Visible = false
 		ColonistUIController.toggle(false)
+		ShopController.toggle(false)
 	end
 	refreshIdeas()
 end
@@ -336,6 +338,7 @@ local function toggleCraft(force: boolean?)
 	if craftPanel.Visible then
 		ideasPanel.Visible = false
 		ColonistUIController.toggle(false)
+		ShopController.toggle(false)
 	end
 	refreshCraft()
 end
@@ -413,27 +416,34 @@ function HUDController.init(parent: Instance)
 		counterLabels[id] = n
 	end
 
-	local buttons = chip(3, 330) -- three buttons: Research, Craft, Clan
+	local buttons = chip(3, 440) -- four buttons: Research, Craft, Clan, Shop
 	local ideasButton = UITheme.button("Research (I)", buttons)
 	ideasButton.Position = UDim2.fromOffset(2, 2)
-	ideasButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	ideasButton.Size = UDim2.new(1 / 4, -4, 1, -4)
 	ideasButton.TextSize = 13
 	ideasButton.MouseButton1Click:Connect(function()
 		toggleIdeas()
 	end)
 	local craftButton = UITheme.button("Craft (C)", buttons)
-	craftButton.Position = UDim2.new(1 / 3, 2, 0, 2)
-	craftButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	craftButton.Position = UDim2.new(1 / 4, 2, 0, 2)
+	craftButton.Size = UDim2.new(1 / 4, -4, 1, -4)
 	craftButton.TextSize = 13
 	craftButton.MouseButton1Click:Connect(function()
 		toggleCraft()
 	end)
 	local clanButton = UITheme.button("Clan (P)", buttons)
-	clanButton.Position = UDim2.new(2 / 3, 2, 0, 2)
-	clanButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	clanButton.Position = UDim2.new(2 / 4, 2, 0, 2)
+	clanButton.Size = UDim2.new(1 / 4, -4, 1, -4)
 	clanButton.TextSize = 13
 	clanButton.MouseButton1Click:Connect(function()
 		ColonistUIController.toggle()
+	end)
+	local shopButton = UITheme.button("Shop (M)", buttons)
+	shopButton.Position = UDim2.new(3 / 4, 2, 0, 2)
+	shopButton.Size = UDim2.new(1 / 4, -4, 1, -4)
+	shopButton.TextSize = 13
+	shopButton.MouseButton1Click:Connect(function()
+		ShopController.toggle()
 	end)
 
 	local topScale = Instance.new("UIScale")
@@ -441,7 +451,7 @@ function HUDController.init(parent: Instance)
 	local function fitTop()
 		local cam = workspace.CurrentCamera
 		local width = if cam then cam.ViewportSize.X else 1200
-		local needed = 230 + 86 * #TOP_COUNTERS + 330 + 12 + 330
+		local needed = 230 + 86 * #TOP_COUNTERS + 440 + 12 + 330
 		topScale.Scale = math.min(1, width / needed)
 	end
 	fitTop()
@@ -540,9 +550,16 @@ function HUDController.init(parent: Instance)
 	toastLayout.Parent = holder
 	toastHolder = holder
 
+	ShopController.init(gui)
 	ColonistUIController.onOpen = function()
 		toggleIdeas(false)
 		toggleCraft(false)
+		ShopController.toggle(false)
+	end
+	ShopController.onOpen = function()
+		toggleIdeas(false)
+		toggleCraft(false)
+		ColonistUIController.toggle(false)
 	end
 
 	refreshResources()
@@ -574,6 +591,8 @@ function HUDController.init(parent: Instance)
 			toggleIdeas()
 		elseif input.KeyCode == Enum.KeyCode.C then
 			toggleCraft()
+		elseif input.KeyCode == Enum.KeyCode.M then
+			ShopController.toggle()
 		end
 	end)
 

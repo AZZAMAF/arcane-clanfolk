@@ -29,6 +29,18 @@ lari, terjang), sapi, domba, rusa, 8 material, 9 bedroll, alat-alat dasar, 14 ka
 Semua lapisan di kelompok ini digambar di **kanvas 32×48 yang sama**, kaki di baris bawah
 yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
+**Ini juga katalog kosmetik shop** (src/shared/Config/CosmeticsConfig.luau). Aturannya:
+- Rambut, baju, topi, dan aksesori masing-masing **1 file PNG 32×48**. Selain gambarnya,
+  semua bagian kanvas transparan.
+- Rambut **tidak menutupi muka**: mata dan wajah dari badan harus tetap kelihatan.
+- Taruh di `art/characters/layers/hair|outfit|head|accessory/`, nama file sama dengan kolom
+  `Art` di config (misal `hair_04.png`, `straw_hat.png`).
+- Versi untuk umur lain diberi akhiran `@baby`, `@child`, `@teen`, `@male`, `@female`
+  (misal `hair_04@child.png`). Kalau tidak ada, file biasa dipakai untuk semua badan.
+- Selama gambar kosmetik belum di kanvas 32×48, shop menulis "Coming soon" dan villager
+  tetap pakai gambar utuh yang lama. Potongan lama di folder layers (rambut 23-29 px,
+  jubah, tudung) belum bisa dipakai karena ukurannya beda dan menutupi muka.
+
 [x] 1. Badan cowok, kulit terang  (sudah jadi)
 [x] 2. Badan cowok, kulit sawo matang  (sudah jadi)
 [x] 3. Badan cowok, kulit cokelat  (sudah jadi)
@@ -37,14 +49,14 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [x] 6. Badan cewek, kulit sawo matang  (sudah jadi)
 [x] 7. Badan cewek, kulit cokelat  (sudah jadi)
 [x] 8. Badan cewek, kulit gelap  (sudah jadi)
-[ ] 9. Rambut pendek berantakan (bagian depan dan belakang dipisah jadi 2 file)
-[ ] 10. Rambut pendek rapi (depan + belakang)
-[ ] 11. Rambut cepak (depan + belakang)
-[ ] 12. Rambut ikat kuda (depan + belakang)
-[ ] 13. Rambut panjang lurus (depan + belakang)
-[ ] 14. Rambut kepang (depan + belakang)
-[ ] 15. Rambut cepol (depan + belakang)
-[ ] 16. Rambut keriting (depan + belakang)
+[ ] 9. Rambut pendek berantakan (1 file, kanvas 32×48)
+[ ] 10. Rambut pendek rapi
+[ ] 11. Rambut cepak
+[ ] 12. Rambut ikat kuda
+[ ] 13. Rambut panjang lurus
+[ ] 14. Rambut kepang
+[ ] 15. Rambut cepol
+[ ] 16. Rambut keriting
 [ ] 17. Baju dasar villager cowok (tunik polos, tanpa kepala)
 [ ] 18. Baju dasar villager cewek
 [ ] 19. Baju penebang (lumberjack)
@@ -67,6 +79,18 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [ ] 36. Badan cewek, animasi jalan 4 frame
 [ ] 37. Badan cowok, animasi kerja/ayun 3 frame (dipakai untuk menebang, menambang, memukul)
 [ ] 38. Badan cewek, animasi kerja/ayun 3 frame
+
+### A2. Badan umur lain (kanvas 32×48 yang sama, kaki di baris bawah yang sama)
+
+Nama file: `art/characters/layers/body/<umur>_<kulit>.png`, umur = baby, child, teen;
+kulit = light, tan, brown, dark. Sebelum ada gambarnya, game memakai badan dewasa yang
+dikecilkan (bayi 55%, anak 72%, remaja 88%).
+
+[ ] 120. Badan bayi, 4 warna kulit (baby_light, baby_tan, baby_brown, baby_dark)
+[ ] 121. Badan anak, 4 warna kulit (child_...)
+[ ] 122. Badan remaja, 4 warna kulit (teen_...)
+[ ] 123. Rambut dan baju versi anak/bayi untuk kosmetik gratis: hair_01..04@child,
+      villager_tunic@child, villager_tunic@baby (yang lain menyusul sesuai yang dijual)
 
 ## B. Alat di tangan (sekitar 10-24 px, gagang di kiri bawah)
 

@@ -26,6 +26,7 @@ export type ColonistData = {
 	Equipment: { [string]: string }?,
 	-- slot -> true when the player equipped it by hand; auto-equip leaves locked slots alone
 	EquipmentLocked: { [string]: boolean }?,
+	Cosmetics: { [string]: string }?, -- slot -> cosmetic id or "None" (CosmeticsConfig)
 	-- Milestone 7: other colonist id -> bond. Status: Stranger | Friend | Partner | Spouse | Divorced.
 	-- Marriage needs Familiarity >= 49 in-game days (7 weeks); divorced pairs can't have children.
 	Relationships: { [string]: Relationship }?,
@@ -102,6 +103,8 @@ export type ColonistView = {
 	Origin: string,
 	Equipment: { [string]: string }, -- slot -> item id
 	EquipmentLocked: { [string]: boolean },
+	Cosmetics: { [string]: string },
+	Age: number,
 	PossessedBy: number?, -- UserId while in Play mode
 	Progress: number, -- 0..1 progress of the current work, for the little work bar
 }

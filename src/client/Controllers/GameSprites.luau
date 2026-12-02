@@ -3387,11 +3387,15 @@ local LayerHead = {
 	},
 } :: { [string]: SpriteData }
 
+local LayerAccessory = {
+} :: { [string]: SpriteData }
+
 GameSprites.Layers = {
 	Body = LayerBody,
 	Hair = LayerHair,
 	Outfit = LayerOutfit,
 	Head = LayerHead,
+	Accessory = LayerAccessory,
 }
 
 local Creature_cow = {

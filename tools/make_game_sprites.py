@@ -41,7 +41,7 @@ def main():
     folder_group(parts, "Villagers", "art/characters/full")
     folder_group(parts, "Crops", "art/crops")
     # built as locals first: strict mode rejects adding fields to an already-built table
-    layers = ("body", "hair", "outfit", "head")
+    layers = ("body", "hair", "outfit", "head", "accessory")
     for layer in layers:
         folder_group(parts, "Layer%s" % layer.capitalize(), "art/characters/layers/%s" % layer, "local %s = {\n")
     parts.append("GameSprites.Layers = {\n%s}\n\n" % "".join(

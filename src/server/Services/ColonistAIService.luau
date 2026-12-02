@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ConfigFolder = Shared:WaitForChild("Config")
 local GridMath = require(Shared:WaitForChild("GridMath"))
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
+local Appearance = require(Shared:WaitForChild("Appearance"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
@@ -778,6 +779,9 @@ local function decide(colony: Colony, c: ColonistRuntime): boolean
 	end
 
 	local priorities = c.Data.Priorities
+	if not Appearance.canWork(c.Data.Id, c.Data.Age) then
+		return tryWander(colony, c) -- babies and children play instead of working
+	end
 	for level = 1, GameConfig.MaxPriority do
 		for _, job in GameConfig.JobTypes do
 			if priorities[job] == level then

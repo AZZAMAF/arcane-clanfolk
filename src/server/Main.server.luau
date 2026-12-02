@@ -22,6 +22,7 @@ local CraftingService = require(Services:WaitForChild("CraftingService"))
 local EquipmentService = require(Services:WaitForChild("EquipmentService"))
 local FarmingService = require(Services:WaitForChild("FarmingService"))
 local CombatService = require(Services:WaitForChild("CombatService"))
+local CosmeticService = require(Services:WaitForChild("CosmeticService"))
 
 -- The game is a 2D view; no 3D avatars are needed.
 Players.CharacterAutoLoads = false
@@ -42,6 +43,7 @@ ResearchService.init()
 CraftingService.init()
 EquipmentService.init()
 CombatService.init()
+CosmeticService.init()
 
 local STEP = 1 / GameConfig.TickRate
 local accumulator = 0

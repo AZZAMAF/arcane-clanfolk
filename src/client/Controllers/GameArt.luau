@@ -6,6 +6,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridMath = require(Shared:WaitForChild("GridMath"))
+local Appearance = require(Shared:WaitForChild("Appearance"))
+local CosmeticsConfig = require(Shared:WaitForChild("Config"):WaitForChild("CosmeticsConfig"))
 local GameSprites = require(script.Parent.GameSprites)
 local UserArt = require(script.Parent.UserArt)
 
@@ -130,40 +132,170 @@ function GameArt.wolfDelay(anim: string): number
 	return GameArt.creatureDelay("wolf", anim)
 end
 
--- Villagers: full 32 px drawings per role until the layered parts are redrawn on one
--- shared canvas (docs/ASSET_LIST.md, A1-A38). Names match art/characters/full.
-function GameArt.villager(name: string, mirrored: boolean): Sprite?
-	return cached("v:" .. name .. (if mirrored then "|m" else ""), GameSprites.Villagers[name], mirrored)
-end
-
+-- Villagers. Layered art (body + outfit + hair + hat + accessory on the shared 32x48
+-- canvas, docs/ASSET_LIST.md section A) when the body drawing exists; otherwise the full
+-- 32 px drawing per role in art/characters/full.
 local MAGE_VILLAGER: { [string]: string } = {
 	Pyromancer = "pyromancer",
 	Cryomancer = "cryomancer",
 	Biomancer = "biomancer",
 	Geomancer = "geomancer",
 }
--- clothes follow the player-chosen job; everyone else starts plain (REVISIONS #9)
+-- full drawings used only when the layered body art is missing
 local OUTFIT_VILLAGER: { [string]: string } = {
 	Gather = "lumberjack",
 	Farm = "farmer",
 	Cook = "cook",
 }
 
--- About half the clan is drawn as women, picked from the villager id so it never changes.
-local function isWoman(id: string): boolean
-	local h = 0
-	for i = 1, #id do
-		h = (h * 31 + string.byte(id, i)) % 1000003
+local CANVAS_W, CANVAS_H = 32, 48
+
+local function blit(dst: Sprite, src: Sprite, ox: number, oy: number)
+	for y = 0, src.H - 1 do
+		local dy = oy + y
+		if dy >= 0 and dy < dst.H then
+			for x = 0, src.W - 1 do
+				local dx = ox + x
+				local so = (y * src.W + x) * 4
+				if dx >= 0 and dx < dst.W and buffer.readu8(src.Buf, so + 3) > 0 then
+					local o = (dy * dst.W + dx) * 4
+					buffer.writeu8(dst.Buf, o, buffer.readu8(src.Buf, so))
+					buffer.writeu8(dst.Buf, o + 1, buffer.readu8(src.Buf, so + 1))
+					buffer.writeu8(dst.Buf, o + 2, buffer.readu8(src.Buf, so + 2))
+					buffer.writeu8(dst.Buf, o + 3, 255)
+				end
+			end
+		end
 	end
-	return h % 2 == 1
 end
 
-function GameArt.villagerNameFor(mageClass: string?, outfit: string?, id: string): string
-	if mageClass and MAGE_VILLAGER[mageClass] then
+local function mirror(src: Sprite): Sprite
+	local buf = buffer.create(src.W * src.H * 4)
+	for y = 0, src.H - 1 do
+		for x = 0, src.W - 1 do
+			buffer.writeu32(buf, (y * src.W + (src.W - 1 - x)) * 4, buffer.readu32(src.Buf, (y * src.W + x) * 4))
+		end
+	end
+	return { W = src.W, H = src.H, Buf = buf, Shadow = nil }
+end
+
+-- the layer drawing for an art name, preferring the version for this body type
+local function layerData(folder: string, art: string, body: string): GameSprites.SpriteData?
+	local group = (GameSprites.Layers :: any)[string.upper(string.sub(folder, 1, 1)) .. string.sub(folder, 2)]
+	if not group then
+		return nil
+	end
+	return group[art .. "@" .. body] or group[art]
+end
+
+-- "L|<body drawn>|<skin>|<scale>|<hair>|<outfit>|<hat>|<accessory>"
+local function compose(key: string): Sprite?
+	local parts = string.split(key, "|")
+	local bodyName, skin = parts[2], parts[3]
+	local bodyData = (GameSprites.Layers :: any).Body[bodyName .. "_" .. skin]
+	if not bodyData then
+		return nil
+	end
+	local body = decode(bodyData, false)
+	local out: Sprite = { W = CANVAS_W, H = CANVAS_H, Buf = buffer.create(CANVAS_W * CANVAS_H * 4), Shadow = nil }
+	blit(out, body, 0, 0)
+	local worn = { Hair = parts[5], Outfit = parts[6], Hat = parts[7], Accessory = parts[8] }
+	for _, slot in CosmeticsConfig.DrawOrder do
+		local id = worn[slot]
+		local def = if id and id ~= "" then CosmeticsConfig.Items[id] else nil
+		local data = if def then layerData(CosmeticsConfig.Folder[slot], def.Art, bodyName) else nil
+		if data then
+			blit(out, decode(data, false), 0, 0)
+		end
+	end
+	return out
+end
+
+function GameArt.villager(name: string, mirrored: boolean): Sprite?
+	local key = "v:" .. name .. (if mirrored then "|m" else "")
+	if string.sub(name, 1, 2) == "L|" then
+		local s = cache[key]
+		if s then
+			return s
+		end
+		local base = cache["v:" .. name]
+		if not base then
+			base = compose(name)
+			if not base then
+				return nil
+			end
+			cache["v:" .. name] = base
+		end
+		if mirrored then
+			s = mirror(base)
+			cache[key] = s
+			return s
+		end
+		return base
+	end
+	local plain = string.split(name, "~")[1]
+	return cached("v:" .. plain .. (if mirrored then "|m" else ""), GameSprites.Villagers[plain], mirrored)
+end
+
+-- True when a cosmetic has a drawing on the 32x48 canvas for at least one body type, so
+-- the shop never sells something nobody can see.
+function GameArt.cosmeticReady(cosmeticId: string): boolean
+	local def = CosmeticsConfig.Items[cosmeticId]
+	if not def then
+		return false
+	end
+	for _, body in CosmeticsConfig.Bodies do
+		local data = layerData(CosmeticsConfig.Folder[def.Slot], def.Art, body)
+		if data and data.W == CANVAS_W and data.H == CANVAS_H then
+			return true
+		end
+	end
+	return false
+end
+
+-- Size multiplier for a villager drawing: young villagers shown with the adult drawing
+-- (their own body art not drawn yet) are drawn smaller.
+function GameArt.villagerScale(name: string): number
+	if string.sub(name, 1, 2) == "L|" then
+		return tonumber(string.split(name, "|")[4]) or 1
+	end
+	return tonumber(string.split(name, "~")[2]) or 1
+end
+
+-- Which drawing a villager uses. Cosmetics win over the job (the job shows as the tool in
+-- hand); a mage without a chosen outfit keeps the class drawing it earned.
+function GameArt.villagerNameFor(mageClass: string?, outfit: string?, id: string, cosmetics: { [string]: string }?, age: number?): string
+	local chosenOutfit = if cosmetics then cosmetics.Outfit else nil
+	if mageClass and MAGE_VILLAGER[mageClass] and not chosenOutfit then
 		return MAGE_VILLAGER[mageClass]
 	end
+	local body = Appearance.body(id, age)
+	local skin = Appearance.skin(id)
+	local drawn, scale = body, 1
+	if not (GameSprites.Layers :: any).Body[body .. "_" .. skin] then
+		-- no drawing for this age yet: the adult body, smaller
+		drawn = if Appearance.isWoman(id) then "female" else "male"
+		scale = CosmeticsConfig.FallbackScale[body] or 1
+	end
+	-- layered only when the body and every worn piece are drawn on the 32x48 canvas;
+	-- otherwise the full drawing (older cropped layer pieces don't line up)
+	local bodyData = (GameSprites.Layers :: any).Body[drawn .. "_" .. skin]
+	local ready = bodyData ~= nil and bodyData.W == CANVAS_W and bodyData.H == CANVAS_H
+	local worn = {}
+	for i, slot in { "Hair", "Outfit", "Hat", "Accessory" } do
+		local cid = Appearance.worn(id, cosmetics, slot)
+		worn[i] = cid or ""
+		local def = if cid then CosmeticsConfig.Items[cid] else nil
+		local data = if def then layerData(CosmeticsConfig.Folder[slot], def.Art, drawn) else nil
+		if def and not (data and data.W == CANVAS_W and data.H == CANVAS_H) then
+			ready = false
+		end
+	end
+	if ready then
+		return table.concat({ "L", drawn, skin, tostring(scale), worn[1], worn[2], worn[3], worn[4] }, "|")
+	end
 	local base = if outfit and OUTFIT_VILLAGER[outfit] then OUTFIT_VILLAGER[outfit] else "villager"
-	return base .. (if isWoman(id) then "_f" else "_m")
+	return base .. (if Appearance.isWoman(id) then "_f" else "_m") .. (if scale ~= 1 then "~" .. tostring(scale) else "")
 end
 
 -- Finished buildings with 32 px art (art/props), drawn as props instead of the 16 px code
