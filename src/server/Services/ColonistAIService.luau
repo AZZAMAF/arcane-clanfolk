@@ -126,6 +126,13 @@ end
 function ColonistAIService.workSpeed(c: ColonistRuntime, skill: string, zone: string?): number
 	local level = c.Data.Skills[skill] or 0
 	local speed = (0.5 + level * 0.1) * EquipmentService.toolBonus(c, zone)
+	-- class bonuses (REVISIONS #10)
+	local class = c.Data.MageClass
+	if (class == "Biomancer" and (zone == "Farm" or zone == "Forage"))
+		or (class == "Geomancer" and zone == "Mine")
+		or (class == "Cryomancer" and skill == "Craft") then
+		speed *= 1.3
+	end
 	if hasTrait(c, "Diligent") then
 		speed *= 1.15
 	elseif hasTrait(c, "Lazy") then
@@ -146,9 +153,37 @@ function ColonistAIService.workSpeed(c: ColonistRuntime, skill: string, zone: st
 	return speed
 end
 
+local stepColony: Colony? = nil -- the colony being stepped, for level-up notices
+
+-- Skill gain also gives XP; levelling past GameConfig.Levels.ClassLevel without a class
+-- gives the class of the villager's best skill (REVISIONS #10).
 local function gainSkill(c: ColonistRuntime, skill: string, amount: number)
 	local skills = c.Data.Skills
 	skills[skill] = math.min(10, (skills[skill] or 0) + amount)
+	local L = GameConfig.Levels
+	local data = c.Data
+	data.Level = data.Level or 1
+	data.XP = (data.XP or 0) + amount * L.XpPerSkill
+	while (data.Level :: number) < L.Max and (data.XP :: number) >= L.XpBase + (data.Level :: number) * L.XpStep do
+		data.XP = (data.XP :: number) - (L.XpBase + (data.Level :: number) * L.XpStep)
+		data.Level = (data.Level :: number) + 1
+		local colony = stepColony
+		if colony then
+			ColonyService.notice(colony, string.format("%s reached level %d.", data.Name, data.Level :: number))
+		end
+		if (data.Level :: number) >= L.ClassLevel and data.MageClass == "None" then
+			local best, bestV = "Build", -1
+			for name, v in skills do
+				if v > bestV then
+					best, bestV = name, v
+				end
+			end
+			data.MageClass = (GameConfig.ClassBySkill[best] or "Pyromancer") :: any
+			if colony then
+				ColonyService.notice(colony, string.format("%s became a %s!", data.Name, data.MageClass))
+			end
+		end
+	end
 end
 
 local function isUnreachable(colony: Colony, key: string): boolean
@@ -1125,6 +1160,7 @@ local function advanceClock(colony: Colony, dt: number)
 end
 
 function ColonistAIService.step(colony: Colony, dt: number)
+	stepColony = colony
 	advanceClock(colony, dt)
 	for _, c in colony.Colonists do
 		updateNeeds(c, dt)

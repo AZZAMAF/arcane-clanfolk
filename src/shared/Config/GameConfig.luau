@@ -111,6 +111,11 @@ GameConfig.JobTypes = { "Gather", "Craft", "Farm", "Build", "Haul", "Guard" } --
 GameConfig.ActiveJobs = { Build = true, Gather = true, Haul = true } :: { [string]: boolean }
 GameConfig.DefaultPriority = 3
 GameConfig.MaxPriority = 5
+-- Villager level (REVISIONS #10): every skill gain also gives XpPerSkill * gain XP; level n
+-- needs XpBase + n * XpStep XP. At ClassLevel a villager takes the class of their best skill.
+GameConfig.Levels = { Max = 20, XpPerSkill = 100, XpBase = 40, XpStep = 20, ClassLevel = 10 }
+GameConfig.ClassBySkill = { Farm = "Biomancer", Gather = "Geomancer", Craft = "Cryomancer", Build = "Pyromancer", Arcana = "Pyromancer" } :: { [string]: string }
+
 GameConfig.SkillNames = { "Gather", "Craft", "Farm", "Build", "Arcana" }
 
 export type TerrainDef = { Name: string, Walkable: boolean, Layer: number }

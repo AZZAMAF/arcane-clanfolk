@@ -58,7 +58,8 @@ function CombatService.step(colony: Colony, dt: number)
 		local weapon = EquipmentService.get(c, "Weapon")
 		local def = if weapon then ItemsConfig.Items[weapon] else nil
 		local reach = if def and def.Reach then def.Reach else 1.8
-		local damage = if def and def.Damage then def.Damage else GameConfig.Possession.WolfDamage
+		local damage = (if def and def.Damage then def.Damage else GameConfig.Possession.WolfDamage)
+			* (if c.Data.MageClass == "Pyromancer" then 1.5 else 1) -- class bonus
 		local cooldown = if def and def.Cooldown then def.Cooldown else GameConfig.Possession.InteractSeconds
 		local dx, dy = tx - c.X, ty - c.Y
 		local dist = math.sqrt(dx * dx + dy * dy)

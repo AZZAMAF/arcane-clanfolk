@@ -678,6 +678,7 @@ local function colonistView(c: ColonistRuntime): Types.ColonistView
 		MageClass = data.MageClass,
 		Outfit = data.Outfit or "Lumberjack",
 		Job = data.Job,
+		Level = data.Level or 1,
 		Origin = data.Origin or "Founder",
 		Equipment = data.Equipment or {},
 		EquipmentLocked = data.EquipmentLocked or {},

@@ -338,7 +338,7 @@ local function refreshCard()
 	if not view then
 		return
 	end
-	cardName.Text = view.Name
+	cardName.Text = string.format("%s  Lv %d", view.Name, view.Level or 1)
 	cardActivity.Text = if view.State == "Downed" then '<font color="#c8463c">Downed - recovering</font>' else view.Activity
 	showPortrait(cardPortrait, view, false)
 	cardBars.Hunger(view.Needs.Hunger)

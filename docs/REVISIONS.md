@@ -73,3 +73,9 @@ layered characters with female villagers and Cook.
    Farm / Build / Haul / Guard. A job sets that priority to 1, Haul to 3 and the rest off;
    Any resets every job to 3. Villagers look plain until given a job (Gather wears the
    lumberjack clothes, Farm the farmer clothes); mage classes still override.
+   *#10 built 2026-12-02:* skill gains give XP (100 per skill point); level n needs
+   40 + 20n XP, max 20. At level 10 a villager without a class takes the class of their
+   best skill (Farm Biomancer, Gather Geomancer, Craft Cryomancer, Build or Arcana
+   Pyromancer), wears its robe and gets a notice. Bonuses: Biomancer field and forage +30%,
+   Geomancer mining +30%, Cryomancer crafting and research +30%, Pyromancer +50% damage on
+   ordered attacks. The card shows "Name  Lv N".

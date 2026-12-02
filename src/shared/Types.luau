@@ -19,6 +19,8 @@ export type ColonistData = {
 	Age: number,
 	Outfit: string?, -- legacy starting outfit; no longer picks the art (Job does, REVISIONS #9)
 	Job: string?, -- player-chosen job (GameConfig.JobTypes) or nil for "Any"
+	Level: number?, -- 1..GameConfig.Levels.Max
+	XP: number?, -- toward the next level
 	Origin: string?, -- Founder | Refugee | Recruit (PRD 3.1c). Founders never betray.
 	-- Milestone 7: slot (Head | Body | Tool | Weapon | Accessory) -> item id. Gear modifies skills/needs.
 	Equipment: { [string]: string }?,
@@ -96,6 +98,7 @@ export type ColonistView = {
 	MageClass: string,
 	Outfit: string,
 	Job: string?,
+	Level: number,
 	Origin: string,
 	Equipment: { [string]: string }, -- slot -> item id
 	EquipmentLocked: { [string]: boolean },
