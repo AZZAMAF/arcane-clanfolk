@@ -42,3 +42,9 @@ Playtest feedback from the owner, with the decisions taken.
 Order for now: wolf fix, map, manual jobs and plain villagers, research and crafting
 (`docs/superpowers/specs/2026-12-02-research-crafting-design.md`), classes and levels,
 layered characters with female villagers and Cook.
+13. **Wild animals first.** Cows, sheep and deer from the owner's sprites roam the grass
+   at least 12 tiles from camp, graze, rest, stroll and run from villagers and wolves
+   (deer freeze for a moment, then bolt). In Play mode an E swing hits one; a dead animal
+   drops raw meat. Herds refill one animal per kind every 90 s. Livestock, pens, shearing,
+   milking, hides and wolves hunting animals come later. Tuning lives in
+   `GameConfig.Animals`.

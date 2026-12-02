@@ -16,6 +16,7 @@ local ColonyService = require(Services:WaitForChild("ColonyService"))
 local ColonistAIService = require(Services:WaitForChild("ColonistAIService"))
 local PossessionService = require(Services:WaitForChild("PossessionService"))
 local WolfService = require(Services:WaitForChild("WolfService"))
+local AnimalService = require(Services:WaitForChild("AnimalService"))
 
 -- The game is a 2D view; no 3D avatars are needed.
 Players.CharacterAutoLoads = false
@@ -61,6 +62,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 				PossessionService.step(colony, STEP)
 				ColonistAIService.step(colony, STEP)
 				WolfService.step(colony, STEP)
+				AnimalService.step(colony, STEP)
 			end)
 			if not ok then
 				warn("[Sim] colony tick failed for " .. colony.Player.Name .. ": " .. tostring(err))

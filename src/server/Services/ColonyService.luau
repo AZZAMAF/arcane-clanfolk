@@ -71,6 +71,20 @@ export type Wolf = {
 	HomeIndex: number, -- shore tile it came from and runs back to
 }
 
+-- A wild animal (AnimalService). Lives in memory only, like wolves.
+export type Animal = {
+	Id: string,
+	Kind: string, -- GameConfig.Animals.Kinds key: cow | sheep | deer
+	X: number,
+	Y: number,
+	State: string, -- Idle | Graze | Rest | Walk | Run | Alert
+	Health: number,
+	Path: { number }?,
+	PathPos: number,
+	StateLeft: number, -- seconds until the animal picks its next idle behaviour
+	ThreatCheck: number, -- seconds until it looks around for villagers and wolves again
+}
+
 type Pending = {
 	Resources: { Types.TileChange },
 	Zones: { Types.TileChange },
@@ -98,6 +112,8 @@ export type Colony = {
 	StockpileCache: { number }?,
 	Wolves: { Wolf },
 	WolvesDirty: boolean, -- send the wolf list once more after the last one leaves
+	Animals: { Animal },
+	AnimalsDirty: boolean, -- send the animal list once more after the last one is gone
 	ClientReady: boolean,
 	RequestTokens: number,
 	TokenTime: number,
@@ -681,6 +697,14 @@ function ColonyService.wolfViews(colony: Colony): { Types.WolfView }
 	return list
 end
 
+function ColonyService.animalViews(colony: Colony): { Types.AnimalView }
+	local list = {}
+	for _, a in colony.Animals do
+		table.insert(list, { Id = a.Id, Kind = a.Kind, X = a.X, Y = a.Y, State = a.State })
+	end
+	return list
+end
+
 local function buildingList(colony: Colony): { Types.TileObjectData }
 	local list = {}
 	for _, b in colony.Buildings do
@@ -711,6 +735,7 @@ function ColonyService.getSnapshot(colony: Colony): Types.ColonySnapshot
 		UnlockedIdeas = save.UnlockedIdeas,
 		Colonists = views,
 		Wolves = ColonyService.wolfViews(colony),
+		Animals = ColonyService.animalViews(colony),
 		Day = save.Day or 1,
 		Clock = save.Clock or 0,
 	}
@@ -763,6 +788,10 @@ function ColonyService.flush(colony: Colony)
 		delta.Wolves = ColonyService.wolfViews(colony)
 		colony.WolvesDirty = false
 	end
+	if #colony.Animals > 0 or colony.AnimalsDirty then
+		delta.Animals = ColonyService.animalViews(colony)
+		colony.AnimalsDirty = false
+	end
 	Net.event("ColonyDelta"):FireClient(colony.Player, delta)
 end
 
@@ -800,6 +829,8 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 		StockpileCache = nil,
 		Wolves = {},
 		WolvesDirty = false,
+		Animals = {},
+		AnimalsDirty = false,
 		ClientReady = false,
 		RequestTokens = 40,
 		TokenTime = os.clock(),

@@ -440,9 +440,11 @@ local function urgentNeed(view: Types.ColonistView): string
 end
 
 local syncWolves: () -> ()
+local syncAnimals: () -> ()
 
 local function onColonistsUpdated()
 	syncWolves()
+	syncAnimals()
 	local now = os.clock()
 	local seen: { [string]: boolean } = {}
 	for _, id in State.ColonistOrder do
@@ -701,6 +703,85 @@ local function updateWolves(night: number)
 	end
 end
 
+-- Wild animals ---------------------------------------------------------------------------
+-- Cows, sheep and deer from AnimalService, drawn like wolves with the 32 px sheets.
+
+type AnimalSprite = { Root: ImageLabel, Kind: string, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean, State: string }
+local animalSprites: { [string]: AnimalSprite } = {}
+
+-- server state -> animation, with fallbacks for kinds that lack one (sheep can't lie down)
+local ANIMAL_ANIM: { [string]: { string } } = {
+	Idle = { "idle" },
+	Graze = { "graze", "idle" },
+	Rest = { "rest", "graze", "idle" },
+	Walk = { "walk" },
+	Run = { "run" },
+	Alert = { "alert", "idle" },
+}
+
+syncAnimals = function()
+	local now = os.clock()
+	local seen: { [string]: boolean } = {}
+	for _, a in State.Animals do
+		seen[a.Id] = true
+		local s = animalSprites[a.Id]
+		if not s then
+			local img = Instance.new("ImageLabel")
+			img.Name = "Animal_" .. a.Kind .. "_" .. a.Id
+			img.BackgroundTransparency = 1
+			img.AnchorPoint = Vector2.new(0.5, 1)
+			img.ResampleMode = Enum.ResamplerMode.Pixelated
+			img.Parent = colonistLayer
+			s = { Root = img, Kind = a.Kind, FromX = a.X, FromY = a.Y, ToX = a.X, ToY = a.Y, X = a.X, Y = a.Y, T0 = now, Left = false, State = a.State }
+			animalSprites[a.Id] = s
+		end
+		local sr = s :: AnimalSprite
+		sr.FromX, sr.FromY = sr.X, sr.Y
+		sr.ToX, sr.ToY = a.X, a.Y
+		sr.T0 = now
+		sr.State = a.State
+	end
+	for id, s in animalSprites do
+		if not seen[id] then
+			s.Root:Destroy()
+			animalSprites[id] = nil
+		end
+	end
+end
+
+local function updateAnimals()
+	for _, s in animalSprites do
+		local t = math.clamp((os.clock() - s.T0) / (TICK * 1.25), 0, 1)
+		local x = s.FromX + (s.ToX - s.FromX) * t
+		local y = s.FromY + (s.ToY - s.FromY) * t
+		local dx = x - s.X
+		if math.abs(dx) > 0.001 then
+			s.Left = dx < 0
+		end
+		s.X, s.Y = x, y
+		local anim = "idle"
+		for _, option in ANIMAL_ANIM[s.State] or { "idle" } do
+			if GameArt.creatureFrame(s.Kind, option, 0, false) then
+				anim = option
+				break
+			end
+		end
+		local frame = math.floor(os.clock() / GameArt.creatureDelay(s.Kind, anim))
+		local key = anim .. (frame % 6) .. (if s.Left then "L" else "R")
+		if s.Root:GetAttribute("Pose") ~= key then
+			s.Root:SetAttribute("Pose", key)
+			-- the sheets face right; mirror when heading left
+			local sprite = GameArt.creatureFrame(s.Kind, anim, frame, s.Left)
+			if sprite then
+				s.Root.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+				UserArt.apply(s.Root, sprite)
+			end
+		end
+		s.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
+		s.Root.ZIndex = 10 + math.floor(y * 4)
+	end
+end
+
 -- Props ---------------------------------------------------------------------------------
 -- Trees, rocks, bushes and grass decoration drawn with the 32 px art as ImageLabels in the
 -- colonist layer, so they sort by y with villagers and wolves. Only tiles near the screen
@@ -946,6 +1027,7 @@ local function onRender(dt: number)
 		updateColonist(id, s, dt)
 	end
 	updateWolves(nightAmount())
+	updateAnimals()
 end
 
 function PixelMapRenderer.init(parent: Instance)

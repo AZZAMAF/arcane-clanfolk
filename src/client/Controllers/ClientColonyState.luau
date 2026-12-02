@@ -35,6 +35,7 @@ State.Colonists = {} :: { [string]: Types.ColonistView }
 State.ColonistOrder = {} :: { string }
 State.SelectedColonist = nil :: string?
 State.Wolves = {} :: { Types.WolfView }
+State.Animals = {} :: { Types.AnimalView }
 State.Day = 1
 State.Clock = 0 -- time of day from the server, 0 (dawn) to 1
 State.ClockAt = 0 -- os.clock() when Clock arrived, for smooth interpolation
@@ -112,6 +113,7 @@ function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	State.Colonists = {}
 	applyColonists(snapshot.Colonists)
 	State.Wolves = snapshot.Wolves or {}
+	State.Animals = snapshot.Animals or {}
 	State.Loaded = true
 end
 
@@ -189,6 +191,9 @@ function State.applyDelta(delta: Types.ColonyDelta)
 	end
 	if delta.Wolves then
 		State.Wolves = delta.Wolves
+	end
+	if delta.Animals then
+		State.Animals = delta.Animals
 	end
 	if delta.Colonists then
 		applyColonists(delta.Colonists)

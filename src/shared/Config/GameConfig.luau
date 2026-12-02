@@ -58,6 +58,21 @@ GameConfig.Wolves = {
 	FleeAfterHurt = 3, -- seconds a hit wolf backs off
 }
 
+-- Wild animals (docs/REVISIONS.md #13). They roam grass at least MinCampDistance tiles from
+-- the campfire, run from villagers and wolves inside FearRadius, and drop Meat raw meat
+-- when hunted in Play mode (bare-hand swing does Possession.WolfDamage). Speeds are tiles
+-- per second (villagers walk 3.2). Herds refill one animal per kind every RespawnSeconds.
+GameConfig.Animals = {
+	MinCampDistance = 12,
+	FleeDistance = 10, -- tiles a scared animal tries to put between itself and the threat
+	RespawnSeconds = 90,
+	Kinds = {
+		cow = { DisplayName = "cow", Count = 4, Health = 75, Meat = 6, WalkSpeed = 1.2, RunSpeed = 3.0, FearRadius = 3, PanicSeconds = 3, RestChance = 0.2, AlertFirst = false },
+		sheep = { DisplayName = "sheep", Count = 5, Health = 40, Meat = 3, WalkSpeed = 1.3, RunSpeed = 3.3, FearRadius = 4, PanicSeconds = 3, RestChance = 0, AlertFirst = false },
+		deer = { DisplayName = "deer", Count = 4, Health = 45, Meat = 4, WalkSpeed = 1.6, RunSpeed = 4.4, FearRadius = 7, PanicSeconds = 4, RestChance = 0, AlertFirst = true },
+	} :: { [string]: { DisplayName: string, Count: number, Health: number, Meat: number, WalkSpeed: number, RunSpeed: number, FearRadius: number, PanicSeconds: number, RestChance: number, AlertFirst: boolean } },
+}
+
 -- Day & night (MVP survival loop). Clock runs 0 -> 1 per day: 0 is dawn, night starts at
 -- NightStart and lasts to the end of the day.
 GameConfig.DayNight = {

@@ -91,6 +91,9 @@ export type ColonistView = {
 
 export type WolfView = { Id: string, X: number, Y: number, State: string } -- State: Hunt | Bite | Flee | Leave
 
+-- Kind: cow | sheep | deer. State: Idle | Graze | Rest | Walk | Run | Alert
+export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string }
+
 export type TileChange = { Index: number, Code: string }
 
 export type BuildingChange = { Id: string, Building: TileObjectData? } -- Building nil = removed
@@ -108,6 +111,7 @@ export type ColonySnapshot = {
 	UnlockedIdeas: { [string]: boolean },
 	Colonists: { ColonistView },
 	Wolves: { WolfView },
+	Animals: { AnimalView }?,
 	Day: number,
 	Clock: number,
 }
@@ -123,6 +127,7 @@ export type ColonyDelta = {
 	Ideas: { string }?, -- newly unlocked idea ids
 	Notices: { string }?,
 	Wolves: { WolfView }?, -- sent every tick while wolves are out, and once empty when they leave
+	Animals: { AnimalView }?, -- sent every tick while any wild animal is alive
 	Day: number?,
 	Clock: number?,
 }

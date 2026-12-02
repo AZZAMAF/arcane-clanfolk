@@ -15,6 +15,7 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 local ColonyService = require(script.Parent.ColonyService)
 local ColonistAIService = require(script.Parent.ColonistAIService)
 local WolfService = require(script.Parent.WolfService)
+local AnimalService = require(script.Parent.AnimalService)
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -149,6 +150,10 @@ local function onInteract(player: Player, tx: any, ty: any)
 
 	-- A wolf next to you comes first: swing at it.
 	if WolfService.hitNear(colony, c.X, c.Y, POSSESS.WolfDamage) then
+		return
+	end
+	-- then a wild animal next to you: hunting (raw meat drops when it falls)
+	if AnimalService.hitNear(colony, c.X, c.Y, POSSESS.WolfDamage) then
 		return
 	end
 
