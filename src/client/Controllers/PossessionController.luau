@@ -309,6 +309,11 @@ function PossessionController.init(parent: Instance)
 		end
 		if input.KeyCode == Enum.KeyCode.E then
 			interact()
+		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+			-- left click acts where the mouse points: swing at a wolf or animal there (the
+			-- weapon's reach decides if it lands), or gather / pick up / drink next to you
+			local wx, wy = PixelMapRenderer.screenToWorld(UserInputService:GetMouseLocation())
+			Net.event("PossessInteract"):FireServer(wx, wy)
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			PossessionController.possess(nil)
 		end

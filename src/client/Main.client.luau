@@ -19,6 +19,7 @@ local HUDController = require(Controllers:WaitForChild("HUDController"))
 local LoadingScreen = require(Controllers:WaitForChild("LoadingScreen"))
 local Tooltip = require(Controllers:WaitForChild("Tooltip"))
 local SoundController = require(Controllers:WaitForChild("SoundController"))
+local CreatureInfo = require(Controllers:WaitForChild("CreatureInfo"))
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -61,6 +62,7 @@ ColonistUIController.init(playerGui)
 PossessionController.init(playerGui)
 HUDController.init(playerGui)
 SoundController.init()
+CreatureInfo.init(playerGui)
 task.spawn(LoadingScreen.finish)
 
 ColonistUIController.onPossessRequest(PossessionController.possess)

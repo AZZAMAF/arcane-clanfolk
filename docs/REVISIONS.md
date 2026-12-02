@@ -62,3 +62,10 @@ layered characters with female villagers and Cook.
    3 crops plus 1 seed. The hoe speeds field work by 25%. Crops are saved. Art from the
    owner (crop stages, seeds, wild carrot, heart over tamed animals); ripe wheat and wild
    wheat still need redrawn art (ASSET_LIST #101, #109).
+16. **Fighting and inspecting creatures.** Clicking a wolf or wild animal (Select tool, not
+   playing) opens a card with its health and what it is doing. With a villager selected,
+   that click also orders the villager to attack: they walk straight at the target and swing
+   with their weapon until it is gone (CombatService). In Play mode a left click acts where
+   the mouse points (attack, gather, pick up, drink); E still works. The equipped weapon (or
+   tool) is drawn in the villager's hand. Wild wheat now uses the golden ripe-wheat art.
+   There is no stamina stat yet; the card shows health and activity.

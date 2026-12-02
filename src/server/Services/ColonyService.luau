@@ -706,7 +706,7 @@ end
 function ColonyService.wolfViews(colony: Colony): { Types.WolfView }
 	local list = {}
 	for _, w in colony.Wolves do
-		table.insert(list, { Id = w.Id, X = w.X, Y = w.Y, State = w.State })
+		table.insert(list, { Id = w.Id, X = w.X, Y = w.Y, State = w.State, Health = w.Health, MaxHealth = GameConfig.Wolves.Health })
 	end
 	return list
 end
@@ -731,7 +731,7 @@ end
 function ColonyService.animalViews(colony: Colony): { Types.AnimalView }
 	local list = {}
 	for _, a in colony.Animals do
-		table.insert(list, { Id = a.Id, Kind = a.Kind, X = a.X, Y = a.Y, State = a.State, Tamed = a.Tamed == true })
+		table.insert(list, { Id = a.Id, Kind = a.Kind, X = a.X, Y = a.Y, State = a.State, Tamed = a.Tamed == true, Health = a.Health, MaxHealth = GameConfig.Animals.Kinds[a.Kind].Health })
 	end
 	return list
 end

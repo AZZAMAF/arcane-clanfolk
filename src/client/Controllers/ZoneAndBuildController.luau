@@ -21,6 +21,7 @@ local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
 local PixelArt = require(script.Parent.PixelArt)
 local Tooltip = require(script.Parent.Tooltip)
+local CreatureInfo = require(script.Parent.CreatureInfo)
 
 local N = GameConfig.GridSize
 local EMPTY = GameConfig.Empty
@@ -426,6 +427,16 @@ function ZoneAndBuildController.init(parent: Instance)
 		local pos = inputScreenPos(input)
 		local tx, ty = PixelMapRenderer.screenToTile(pos)
 		if current.Kind == "Select" then
+			-- a wolf or animal: show its card; with a villager selected, send them after it
+			local creatureKind, creatureId = PixelMapRenderer.creatureAt(pos)
+			if creatureKind and creatureId and not ZoneAndBuildController.PlayMode then
+				CreatureInfo.show(creatureKind, creatureId)
+				local selected = State.SelectedColonist
+				if selected then
+					Net.event("CommandAttack"):FireServer(selected, creatureId)
+				end
+				return
+			end
 			local id = PixelMapRenderer.colonistAt(pos)
 			if id then
 				State.select(id)

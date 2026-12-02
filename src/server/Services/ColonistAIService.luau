@@ -1074,7 +1074,8 @@ local function checkInterrupt(colony: Colony, c: ColonistRuntime)
 	-- a wolf nearby beats everything except already heading for the fire. Warming in place
 	-- outside the wolves' fear radius is interrupted too, so they move in closer.
 	local headingToFire = job.Kind == "Warm" and job.Phase == "ToFire"
-	if not headingToFire and threatOf(colony, c) and #heatTiles(colony) > 0 then
+	-- a villager ordered to attack stands their ground (CombatService)
+	if not headingToFire and job.Kind ~= "Attack" and threatOf(colony, c) and #heatTiles(colony) > 0 then
 		ColonistAIService.abortJob(colony, c)
 		c.ThinkCooldown = 0
 		return

@@ -297,6 +297,13 @@ local function makeColonistSprite(id: string): ColonistSprite
 		label.Parent = root
 		if UserArt.apply(label, art) then
 			image = label
+			-- equipped weapon (or tool) drawn in the villager's hand (updateColonist)
+			local held = Instance.new("ImageLabel")
+			held.Name = "Held"
+			held.BackgroundTransparency = 1
+			held.Visible = false
+			held.ZIndex = 3
+			held.Parent = label
 		else
 			label:Destroy()
 		end
@@ -567,6 +574,20 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 				else standing
 			if art and UserArt.apply(image, art) then
 				image.Size = UDim2.fromScale(art.W / ART, art.H / ART)
+				-- held item: weapon first, else tool; bottom of the handle at the front hand
+				local held = image:FindFirstChild("Held") :: ImageLabel?
+				if held then
+					local item = view.Equipment.Weapon or view.Equipment.Tool
+					local hs = if item then GameArt.heldFor(item, mirrored) else nil
+					if hs and UserArt.apply(held, hs) then
+						held.Visible = true
+						held.Size = UDim2.fromScale(hs.W / art.W, hs.H / art.H)
+						held.AnchorPoint = Vector2.new(if mirrored then 1 else 0, 1)
+						held.Position = UDim2.fromScale(if mirrored then 0.3 else 0.7, 0.72)
+					else
+						held.Visible = false
+					end
+				end
 			end
 			s.Pose = poseKey
 			s.ShowMirrored = mirrored
@@ -802,6 +823,28 @@ local function updateAnimals()
 		s.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
 		s.Root.ZIndex = 10 + math.floor(y * 4)
 	end
+end
+
+-- The wolf or wild animal under a screen position: ("wolf" | "animal", id), or nil.
+function PixelMapRenderer.creatureAt(screenPos: Vector2): (string?, string?)
+	local wx, wy = PixelMapRenderer.screenToWorld(screenPos)
+	local best, bestKind, bestDist = nil, nil, math.huge
+	local function check(kind: string, id: string, x: number, y: number)
+		local cx, cy = x + 0.5, y + 0.6
+		if math.abs(wx - cx) <= 0.9 and wy >= y - 0.4 and wy <= y + 1.1 then
+			local d = (wx - cx) ^ 2 + (wy - cy) ^ 2
+			if d < bestDist then
+				best, bestKind, bestDist = id, kind, d
+			end
+		end
+	end
+	for id, ws in wolfSprites do
+		check("wolf", id, ws.X, ws.Y)
+	end
+	for id, s in animalSprites do
+		check("animal", id, s.X, s.Y)
+	end
+	return bestKind, best
 end
 
 -- Props ---------------------------------------------------------------------------------

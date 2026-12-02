@@ -101,10 +101,10 @@ export type ColonistView = {
 	Progress: number, -- 0..1 progress of the current work, for the little work bar
 }
 
-export type WolfView = { Id: string, X: number, Y: number, State: string } -- State: Hunt | Bite | Flee | Leave
+export type WolfView = { Id: string, X: number, Y: number, State: string, Health: number?, MaxHealth: number? } -- State: Hunt | Bite | Flee | Leave
 
 -- Kind: cow | sheep | deer. State: Idle | Graze | Rest | Walk | Run | Alert
-export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string, Tamed: boolean? }
+export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string, Tamed: boolean?, Health: number?, MaxHealth: number? }
 export type TamedAnimalData = { Kind: string, X: number, Y: number }
 -- a field crop; Kind nil in a delta means the crop on that tile is gone
 export type CropView = { Index: number, Kind: string?, Stage: number }

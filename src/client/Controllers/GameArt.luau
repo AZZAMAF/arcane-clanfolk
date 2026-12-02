@@ -73,6 +73,23 @@ function GameArt.cropFor(kind: string, stage: number): (Sprite?, boolean)
 	return cached("crop:" .. kind .. "_" .. stage, data, false), tint
 end
 
+-- Held weapon or tool art (art/tools) for an equipped item id, or nil when it has no drawing
+-- yet (axe, pickaxe, sickle and hoe: docs/ASSET_LIST.md B39-43).
+local ITEM_TOOL_ART: { [string]: string } = {
+	WoodenSword = "wooden_sword",
+	StoneSword = "stone_sword",
+	Spear = "spear",
+	Bow = "bow",
+	WateringCan = "watering_can",
+}
+function GameArt.heldFor(itemId: string, mirrored: boolean): Sprite?
+	local name = ITEM_TOOL_ART[itemId]
+	if not name then
+		return nil
+	end
+	return cached("t:" .. name .. (if mirrored then "|m" else ""), GameSprites.Tools[name], mirrored)
+end
+
 function GameArt.prop(name: string, mirrored: boolean?): Sprite?
 	local m = mirrored == true
 	return cached("p:" .. name .. (if m then "|m" else ""), GameSprites.Props[name], m)
