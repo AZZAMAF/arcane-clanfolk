@@ -899,11 +899,31 @@ end
 
 -- Setup -------------------------------------------------------------------------------
 
--- Night ---------------------------------------------------------------------------------
--- A blue darkness layer over the island, and stepped warm rings around every fire that
--- stay bright on top of it.
+-- Night and sun ---------------------------------------------------------------------------
+-- Day: a warm sun glow from the top-left of the screen, fading out at night.
+-- Night: a low-res light map over the island (LIGHT_RES cells per tile): deep blue that
+-- keeps some of the ground's colour, opened up around every fire in stepped, dithered
+-- rings that warm toward the flame and flicker a little. The sea around the island gets
+-- plain blue frames. Without EditableImage it falls back to a dark frame with soft rings.
+-- Previewed and approved as art/preview/codixel/map/ (2026-12-02).
+
+local LIGHT_RES = 3
+local LIGHT_RADIUS = 6.5 -- tiles of firelight at full night
+local NIGHT_COLOR = { 16, 22, 58 }
+local FIRE_COLOR = { 255, 170, 80 }
+local CORE_COLOR = { 255, 236, 170 }
+local NIGHT_ALPHA = 0.62
+local LIGHT_BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
 
 local darkness: Frame? = nil
+local lightImage: any = nil
+local lightLabel: ImageLabel? = nil
+local seaFrames: { Frame } = {}
+local sunWarm: Frame? = nil
+local sunCool: Frame? = nil
+local lightBuf: buffer? = nil
+local lightTimer = 0
+local lastNight = -1
 local glows: { [string]: { Frame } } = {}
 local GLOW_RINGS = { { 5.5, 0.82 }, { 4, 0.72 }, { 2.5, 0.6 } } -- radius in tiles, opacity at full night
 local glowCheck = 0
@@ -958,7 +978,117 @@ local function refreshGlows()
 	end
 end
 
+-- Fills the light map for the given night amount. `full` repaints every cell (dusk and
+-- dawn move the darkness); otherwise only the boxes around fires are redone (flicker).
+local lastFireBoxes: { { number } } = {}
+local function paintLight(night: number, full: boolean)
+	local img = lightImage
+	local buf = lightBuf
+	if not img or not buf then
+		return
+	end
+	local fires = {}
+	for _, b in State.Buildings do
+		local isBlueprint = b.Metadata ~= nil and b.Metadata.Blueprint == true
+		if GameConfig.DayNight.HeatSources[b.Type] and not isBlueprint then
+			table.insert(fires, { b.GridX + 0.5, b.GridY + 0.5 })
+		end
+	end
+	local size = N * LIGHT_RES
+	local t = os.clock()
+	local radius = LIGHT_RADIUS * (1 + 0.025 * math.sin(t * 9) + 0.015 * math.sin(t * 23))
+	local baseA = NIGHT_ALPHA * night
+	-- cell boxes to repaint: the whole map, or each fire's box plus last paint's boxes
+	-- (so a fire that went out gets dark again)
+	local boxes: { { number } } = {}
+	local reach = math.ceil((radius + 0.3) * LIGHT_RES)
+	for _, f in fires do
+		local fx, fy = math.floor(f[1] * LIGHT_RES), math.floor(f[2] * LIGHT_RES)
+		table.insert(boxes, { math.max(0, fx - reach), math.max(0, fy - reach), math.min(size - 1, fx + reach), math.min(size - 1, fy + reach) })
+	end
+	local todo = if full then { { 0, 0, size - 1, size - 1 } } else table.clone(boxes)
+	if not full then
+		for _, bx in lastFireBoxes do
+			table.insert(todo, bx)
+		end
+	end
+	lastFireBoxes = boxes
+	for _, box in todo do
+		for cy = box[2], box[4] do
+			local wy = (cy + 0.5) / LIGHT_RES
+			for cx = box[1], box[3] do
+				local wx = (cx + 0.5) / LIGHT_RES
+				local lit = 0
+				for _, f in fires do
+					local dx, dy = wx - f[1], wy - f[2]
+					if math.abs(dx) < radius and math.abs(dy) < radius then
+						local wobble = radius + math.sin(math.atan2(dy, dx) * 5) * 0.25
+						local l = math.max(0, 1 - math.sqrt(dx * dx + dy * dy) / wobble)
+						lit = math.max(lit, l * l * (3 - 2 * l))
+					end
+				end
+				-- five light steps with a dither strip between them
+				local s = lit * 5
+				local i = math.floor(s)
+				local fr = s - i
+				if fr > 0.75 and (LIGHT_BAYER[(cy % 4) * 4 + (cx % 4) + 1] + 0.5) / 16 < (fr - 0.75) / 0.25 then
+					i += 1
+				end
+				local step = math.min(1, i / 5)
+				local r, g, b, a
+				if step <= 0 then
+					r, g, b, a = NIGHT_COLOR[1], NIGHT_COLOR[2], NIGHT_COLOR[3], baseA
+				else
+					local k = math.min(1, step * 1.3)
+					local core = math.max(0, step - 0.7) / 0.3
+					r = NIGHT_COLOR[1] + (FIRE_COLOR[1] - NIGHT_COLOR[1]) * k + (CORE_COLOR[1] - FIRE_COLOR[1]) * core
+					g = NIGHT_COLOR[2] + (FIRE_COLOR[2] - NIGHT_COLOR[2]) * k + (CORE_COLOR[2] - FIRE_COLOR[2]) * core
+					b = NIGHT_COLOR[3] + (FIRE_COLOR[3] - NIGHT_COLOR[3]) * k + (CORE_COLOR[3] - FIRE_COLOR[3]) * core
+					a = baseA * (1 - k) + 0.2 * night * k
+				end
+				local o = (cy * size + cx) * 4
+				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
+				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, math.clamp(math.floor(a * 255), 0, 255))
+			end
+		end
+	end
+	img:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), buf)
+end
+
 local function updateNight(dt: number)
+	local night = nightAmount()
+	-- warm sun glow by day, gone at night
+	if sunWarm then
+		sunWarm.BackgroundTransparency = night
+	end
+	if sunCool then
+		sunCool.BackgroundTransparency = night
+	end
+	if lightImage then
+		for _, f in seaFrames do
+			f.BackgroundTransparency = 1 - NIGHT_ALPHA * night
+		end
+		local label = lightLabel :: ImageLabel
+		if night <= 0.001 then
+			label.Visible = false
+			lastNight = 0
+			return
+		end
+		label.Visible = true
+		-- repaint about 6 times a second (fire flicker), or at once when the dusk level moves
+		lightTimer -= dt
+		if math.abs(night - lastNight) > 0.02 then
+			lightTimer = 1 / 6
+			lastNight = night
+			paintLight(night, true)
+		elseif lightTimer <= 0 then
+			lightTimer = 1 / 6
+			paintLight(lastNight, false)
+		end
+		return
+	end
 	local d = darkness
 	if not d then
 		return
@@ -968,7 +1098,6 @@ local function updateNight(dt: number)
 		glowCheck = 1
 		refreshGlows()
 	end
-	local night = nightAmount()
 	d.BackgroundTransparency = 1 - 0.58 * night
 	-- the fire flickers a little
 	local flicker = 0.03 * math.sin(os.clock() * 9) + 0.02 * math.sin(os.clock() * 23)
@@ -1105,7 +1234,71 @@ function PixelMapRenderer.init(parent: Instance)
 	colonistLayer.ZIndex = 10
 	colonistLayer.Parent = world
 
-	-- night layer: covers the island and the sea around it
+	-- sun glow: screen-space, above the map and below the HUD guis
+	local warm = Instance.new("Frame")
+	warm.Name = "SunGlow"
+	warm.Size = UDim2.fromScale(1, 1)
+	warm.BackgroundColor3 = Color3.fromRGB(255, 226, 150)
+	warm.BorderSizePixel = 0
+	warm.ZIndex = 2
+	warm.Active = false
+	local warmGrad = Instance.new("UIGradient")
+	warmGrad.Rotation = 35
+	warmGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.66),
+		NumberSequenceKeypoint.new(0.45, 0.94),
+		NumberSequenceKeypoint.new(0.7, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	warmGrad.Parent = warm
+	warm.Parent = viewport
+	sunWarm = warm
+	local cool = Instance.new("Frame")
+	cool.Name = "SunFalloff"
+	cool.Size = UDim2.fromScale(1, 1)
+	cool.BackgroundColor3 = Color3.fromRGB(34, 30, 64)
+	cool.BorderSizePixel = 0
+	cool.ZIndex = 2
+	cool.Active = false
+	local coolGrad = Instance.new("UIGradient")
+	coolGrad.Rotation = 35
+	coolGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.7, 1),
+		NumberSequenceKeypoint.new(1, 0.84),
+	})
+	coolGrad.Parent = cool
+	cool.Parent = viewport
+	sunCool = cool
+
+	-- night light map over the island, plain blue frames over the sea around it
+	local lightSize = N * LIGHT_RES
+	local limg = tryCreateEditable(Vector2.new(lightSize, lightSize))
+	if limg then
+		lightImage = limg
+		lightBuf = buffer.create(lightSize * lightSize * 4)
+		local label = imageLabelFor(limg, world)
+		label.Name = "NightLight"
+		label.Size = UDim2.fromScale(1, 1)
+		label.ZIndex = 15
+		label.Visible = false
+		lightLabel = label
+		-- top, bottom, left, right of the island, each reaching 1.5 islands out
+		for _, r in { { -1.5, -1.5, 4, 1.5 }, { -1.5, 1, 4, 1.5 }, { -1.5, 0, 1.5, 1 }, { 1, 0, 1.5, 1 } } do
+			local f = Instance.new("Frame")
+			f.Name = "NightSea"
+			f.Position = UDim2.fromScale(r[1], r[2])
+			f.Size = UDim2.fromScale(r[3], r[4])
+			f.BackgroundColor3 = Color3.fromRGB(NIGHT_COLOR[1], NIGHT_COLOR[2], NIGHT_COLOR[3])
+			f.BackgroundTransparency = 1
+			f.BorderSizePixel = 0
+			f.ZIndex = 15
+			f.Parent = world
+			table.insert(seaFrames, f)
+		end
+	end
+
+	-- fallback night layer (no EditableImage): covers the island and the sea around it
 	local dark = Instance.new("Frame")
 	dark.Name = "Night"
 	dark.AnchorPoint = Vector2.new(0.5, 0.5)
