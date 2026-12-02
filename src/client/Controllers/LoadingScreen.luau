@@ -302,7 +302,7 @@ function LoadingScreen.show(parent: Instance)
 		end)
 	end
 
-	local title = makeLabel("ARCANE CLANFOLK", 34, root, UITheme.Font, UITheme.Accent)
+	local title = makeLabel("ADVENTURE CLAN", 34, root, UITheme.Font, UITheme.Accent)
 	title.AnchorPoint = Vector2.new(0.5, 0)
 	title.Position = UDim2.new(0.5, 0, 0.1, 0)
 	title.Size = UDim2.new(0.9, 0, 0, 44)

@@ -1,4 +1,8 @@
-# Arcane Clanfolk
+# Adventure Clan
+
+Formerly "Arcane Clanfolk". Internal names (repo, `ArcaneClanfolk.rbxl`, the DataStore
+`ArcaneClanfolk_Colonies_v2`) keep the old name on purpose: renaming the DataStore would
+lose every save.
 
 A cozy 2D pixel-art colony sim for Roblox: guide a small clan on a wild island, set
 job priorities, let villagers gather, haul and build on their own, or jump in and
