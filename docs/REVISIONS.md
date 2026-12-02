@@ -79,3 +79,7 @@ layered characters with female villagers and Cook.
    Pyromancer), wears its robe and gets a notice. Bonuses: Biomancer field and forage +30%,
    Geomancer mining +30%, Cryomancer crafting and research +30%, Pyromancer +50% damage on
    ordered attacks. The card shows "Name  Lv N".
+17. **Guards fight wolves on their own** (built 2026-12-02). Villagers with Guard priority 1
+   (job set to Guard) go after the wolf closest to camp within 15 tiles and fight it like an
+   ordered attack (CombatService); they do not run to the fire. They pick up the best
+   weapon from the stockpile when idle.

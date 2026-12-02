@@ -681,13 +681,36 @@ local function tryFarm(colony: Colony, c: ColonistRuntime): boolean
 	return false
 end
 
+-- Guard priority: go after the wolf closest to camp (within 15 tiles); CombatService then
+-- runs the fight like an ordered attack.
+local GUARD_RADIUS = 15
+local function tryGuard(colony: Colony, c: ColonistRuntime): boolean
+	local cx, cy = GridMath.fromIndex(ColonyService.campCenter(colony))
+	local best, bestD = nil, GUARD_RADIUS * GUARD_RADIUS
+	for _, w in colony.Wolves do
+		if w.State ~= "Leave" then
+			local d = (w.X - cx) ^ 2 + (w.Y - cy) ^ 2
+			if d < bestD then
+				best, bestD = w, d
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+	c.Job = { Kind = "Attack", Phase = "Chase", Target = 0, Item = best.Id }
+	c.State = "Fighting"
+	c.Activity = "Guarding the camp"
+	return true
+end
+
 local FINDERS: { [string]: (Colony, ColonistRuntime) -> boolean } = {
 	Gather = tryGather,
 	Haul = tryHaul,
 	Build = tryBuild,
 	Craft = tryCraft,
 	Farm = tryFarm,
-	-- Guard gets work orders in a later milestone.
+	Guard = tryGuard,
 }
 
 local function tryWander(colony: Colony, c: ColonistRuntime): boolean
@@ -721,7 +744,8 @@ end
 
 local function decide(colony: Colony, c: ColonistRuntime): boolean
 	local needs = c.Data.Needs
-	if threatOf(colony, c) and tryFlee(colony, c) then
+	-- guards (Guard priority 1) stand and fight instead of running to the fire
+	if threatOf(colony, c) and c.Data.Priorities.Guard ~= 1 and tryFlee(colony, c) then
 		return true
 	end
 	if needs.Hunger < NEEDS.HungerThreshold and tryEat(colony, c) then
