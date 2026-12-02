@@ -1,0 +1,40 @@
+{
+  "scale": "game scale: tile 32 px, villager about 45 px tall",
+  "facing": "right",
+  "anchor": "bottom-center",
+  "flee": "use run, flipped",
+  "anims": {
+    "idle": {
+      "file": "wolf_idle.png",
+      "frameW": 52,
+      "frameH": 32,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 160
+    },
+    "walk": {
+      "file": "wolf_walk.png",
+      "frameW": 52,
+      "frameH": 29,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 120
+    },
+    "run": {
+      "file": "wolf_run.png",
+      "frameW": 55,
+      "frameH": 30,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 80
+    },
+    "lunge": {
+      "file": "wolf_lunge.png",
+      "frameW": 51,
+      "frameH": 34,
+      "frames": 6,
+      "cols": 6,
+      "delayMs": 90
+    }
+  }
+}

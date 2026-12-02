@@ -12,6 +12,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local ConfigFolder = Shared:WaitForChild("Config")
 local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local ResearchConfig = require(ConfigFolder:WaitForChild("ResearchConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
 
 local State = require(script.Parent.ClientColonyState)
@@ -19,13 +20,24 @@ local PixelMapRenderer = require(script.Parent.PixelMapRenderer)
 local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
 local PixelArt = require(script.Parent.PixelArt)
+local Tooltip = require(script.Parent.Tooltip)
 
 local N = GameConfig.GridSize
 local EMPTY = GameConfig.Empty
 
 type Tool = { Kind: string, Zone: string?, Building: string? } -- Kind: Select | Zone | Cancel | Build
 -- Toolbar button: Icon = the user's item icon, Sprite = a map sprite, Glyph = text fallback
-type ToolDef = { Key: string, Hotkey: string, Icon: string?, Sprite: string?, Glyph: string?, Tip: string }
+-- Tip is the tooltip title, Help the one-line explanation under it. Gap = space above it.
+type ToolDef = {
+	Key: string,
+	Hotkey: string,
+	Icon: string?,
+	Sprite: string?,
+	Glyph: string?,
+	Tip: string,
+	Help: string,
+	Gap: boolean?,
+}
 
 local ZoneAndBuildController = {}
 
@@ -41,7 +53,37 @@ local lastPainted: number? = nil
 local panDragging = false
 local lastPanPos = Vector2.zero
 
-ZoneAndBuildController.Enabled = true -- turned off while in Play mode
+ZoneAndBuildController.Enabled = true
+-- In Play mode the camera follows the played villager: dragging the map doesn't pan,
+-- but every tool still works so the rest of the clan can be managed.
+ZoneAndBuildController.PlayMode = false
+
+-- Short summary of a villager for the map hover tooltip.
+local NEED_WORDS = {
+	{ Key = "Hunger", Low = "hungry", Threshold = GameConfig.Needs.HungerThreshold },
+	{ Key = "Thirst", Low = "thirsty", Threshold = GameConfig.Needs.ThirstThreshold },
+	{ Key = "Sleep", Low = "tired", Threshold = GameConfig.Needs.SleepThreshold },
+	{ Key = "Warmth", Low = "cold", Threshold = GameConfig.Needs.WarmthThreshold },
+	{ Key = "Health", Low = "hurt", Threshold = 50 },
+}
+local function villagerTip(id: string): (string, string)
+	local view = State.Colonists[id]
+	if not view then
+		return "", ""
+	end
+	local lows = {}
+	for _, n in NEED_WORDS do
+		local v = (view.Needs :: any)[n.Key]
+		if typeof(v) == "number" and v < n.Threshold then
+			table.insert(lows, n.Low)
+		end
+	end
+	local feel = if #lows > 0
+		then '<font color="#c8463c">' .. table.concat(lows, ", ") .. "</font>"
+		else '<font color="#5a8c3c">fine</font>'
+	local body = view.Activity .. "\nFeeling: " .. feel .. "\n<i>Click for details</i>"
+	return view.Name, body
+end
 
 local function inputScreenPos(input: InputObject): Vector2
 	if input.UserInputType == Enum.UserInputType.Touch then
@@ -103,7 +145,7 @@ end
 
 local function canPlaceLocally(building: string, x: number, y: number): boolean
 	local def = BuildingsConfig[building]
-	if not def or not State.UnlockedIdeas[def.Idea] then
+	if not def or not State.Unlocked[building] then
 		return false
 	end
 	local index = GridMath.toIndex(x, y)
@@ -170,7 +212,7 @@ local function rebuildBuildMenu()
 	end)
 	for i, id in ids do
 		local def = BuildingsConfig[id]
-		local unlocked = State.UnlockedIdeas[def.Idea] == true
+		local unlocked = State.Unlocked[id] == true
 		local row = UITheme.button("", buildList)
 		row.LayoutOrder = i
 		row.Size = UDim2.new(1, 0, 0, 40)
@@ -180,10 +222,11 @@ local function rebuildBuildMenu()
 		row.RichText = true
 		row.TextSize = 14
 		row.TextColor3 = if unlocked then UITheme.Parchment else UITheme.InkSoft
-		local idea = ItemsConfig.Ideas[def.Idea]
+		local topicId = ResearchConfig.topicFor(id)
+		local topicName = if topicId then ResearchConfig.Topics[topicId].DisplayName else "research"
 		row.Text = if unlocked
 			then string.format("  <b>%s</b>\n  %s", def.DisplayName, costText(def.Cost))
-			else string.format("  %s (locked)\n  Needs Idea: %s", def.DisplayName, if idea then idea.DisplayName else def.Idea)
+			else string.format("  %s (locked)\n  Needs research: %s", def.DisplayName, topicName)
 		row.MouseButton1Click:Connect(function()
 			if unlocked then
 				setTool({ Kind = "Build", Building = id })
@@ -205,14 +248,14 @@ function ZoneAndBuildController.init(parent: Instance)
 	bar.BackgroundTransparency = 1
 	bar.AnchorPoint = Vector2.new(0, 0.5)
 	bar.Position = UDim2.new(0, 10, 0.5, 0)
-	bar.Size = UDim2.fromOffset(72, 7 * 76)
+	bar.Size = UDim2.fromOffset(72, 7 * 76 + 2 * 14)
 	bar.Parent = gui
 	local scale = Instance.new("UIScale")
 	scale.Parent = bar
 	local function fit()
 		local cam = workspace.CurrentCamera
 		local height = if cam then cam.ViewportSize.Y else 700
-		scale.Scale = math.min(1, (height - 150) / (7 * 76))
+		scale.Scale = math.min(1, (height - 150) / (7 * 76 + 2 * 14))
 	end
 	fit()
 	if workspace.CurrentCamera then
@@ -227,19 +270,32 @@ function ZoneAndBuildController.init(parent: Instance)
 	layout.Parent = bar
 
 	-- Icon: an item icon name from the user's art, or a map sprite, or a text glyph.
+	-- Order (docs/REVISIONS.md #6): look and build first, then the work zones, then the
+	-- eraser on its own at the bottom so it isn't hit by accident.
 	local tools: { ToolDef } = {
-		{ Key = "Select", Hotkey = "1", Glyph = "?", Tip = "Select" },
-		{ Key = "Chop", Hotkey = "2", Icon = "axe", Tip = "Chop" },
-		{ Key = "Mine", Hotkey = "3", Icon = "pickaxe", Tip = "Mine" },
-		{ Key = "Forage", Hotkey = "4", Icon = "berries", Tip = "Forage" },
-		{ Key = "Stockpile", Hotkey = "5", Sprite = "Chest", Tip = "Stockpile" },
-		{ Key = "Cancel", Hotkey = "6", Glyph = "X", Tip = "Cancel" },
-		{ Key = "Build", Hotkey = "B", Sprite = "Tent", Tip = "Build" },
+		{ Key = "Select", Hotkey = "1", Glyph = "?", Tip = "Select", Help = "Click a villager to see what they're doing. Drag to move the map." },
+		{ Key = "Build", Hotkey = "2", Sprite = "Tent", Tip = "Build", Help = "Open the build menu: beds, a well, walls and more. Villagers haul the materials." },
+		{ Key = "Chop", Hotkey = "3", Icon = "axe", Tip = "Chop trees", Help = "Drag over trees. Villagers with Gather work cut them for wood.", Gap = true },
+		{ Key = "Mine", Hotkey = "4", Icon = "pickaxe", Tip = "Mine rocks", Help = "Drag over rocks and crystals. Villagers break them for stone and mana." },
+		{ Key = "Forage", Hotkey = "5", Icon = "berries", Tip = "Forage", Help = "Drag over bushes and reeds. Villagers pick berries (food) and reeds." },
+		{ Key = "Stockpile", Hotkey = "6", Sprite = "Chest", Tip = "Stockpile", Help = "Drag over open ground. Haulers store everything here, and villagers eat from it." },
+		{ Key = "Cancel", Hotkey = "X", Glyph = "X", Tip = "Cancel", Help = "Drag to clear zones and remove blueprints that aren't built yet.", Gap = true },
 	}
 	for i, t in tools do
+		if t.Gap then
+			local gap = Instance.new("Frame")
+			gap.Name = "Gap" .. i
+			gap.LayoutOrder = i * 2 - 1
+			gap.Size = UDim2.fromOffset(68, 6)
+			gap.BackgroundColor3 = UITheme.WoodDark
+			gap.BackgroundTransparency = 0.3
+			gap.BorderSizePixel = 0
+			gap.Parent = bar
+			UITheme.corner(gap, 3)
+		end
 		local b = UITheme.button("", bar)
 		b.Name = t.Key
-		b.LayoutOrder = i
+		b.LayoutOrder = i * 2
 		b.Size = UDim2.fromOffset(68, 68)
 		toolButtons[t.Key] = b
 		local icon = Instance.new("ImageLabel")
@@ -264,7 +320,9 @@ function ZoneAndBuildController.init(parent: Instance)
 		key.Size = UDim2.fromOffset(16, 14)
 		key.TextColor3 = UITheme.Parchment
 		key.TextStrokeTransparency = 0.4
-		b:SetAttribute("Tip", t.Tip)
+		Tooltip.attach(b, function()
+			return t.Tip .. "  [" .. t.Hotkey .. "]", t.Help
+		end)
 		b.MouseButton1Click:Connect(function()
 			if t.Key == "Build" then
 				if current.Kind == "Build" and current.Building == nil then
@@ -303,7 +361,7 @@ function ZoneAndBuildController.init(parent: Instance)
 	listLayout.Parent = list
 	buildList = list :: any
 	rebuildBuildMenu()
-	State.IdeasUnlocked:Connect(rebuildBuildMenu)
+	State.UnlocksAdded:Connect(rebuildBuildMenu)
 
 	-- selection box & build ghost live in the map overlay (scale = tiles)
 	local overlay = PixelMapRenderer.getOverlay()
@@ -334,18 +392,18 @@ function ZoneAndBuildController.init(parent: Instance)
 		local key = input.KeyCode
 		if key == Enum.KeyCode.One then
 			ZoneAndBuildController.setTool("Select")
-		elseif key == Enum.KeyCode.Two then
-			ZoneAndBuildController.setTool("Chop")
-		elseif key == Enum.KeyCode.Three then
-			ZoneAndBuildController.setTool("Mine")
-		elseif key == Enum.KeyCode.Four then
-			ZoneAndBuildController.setTool("Forage")
-		elseif key == Enum.KeyCode.Five then
-			ZoneAndBuildController.setTool("Stockpile")
-		elseif key == Enum.KeyCode.Six then
-			ZoneAndBuildController.setTool("Cancel")
-		elseif key == Enum.KeyCode.B then
+		elseif key == Enum.KeyCode.Two or key == Enum.KeyCode.B then
 			setTool({ Kind = "Build" })
+		elseif key == Enum.KeyCode.Three then
+			ZoneAndBuildController.setTool("Chop")
+		elseif key == Enum.KeyCode.Four then
+			ZoneAndBuildController.setTool("Mine")
+		elseif key == Enum.KeyCode.Five then
+			ZoneAndBuildController.setTool("Forage")
+		elseif key == Enum.KeyCode.Six then
+			ZoneAndBuildController.setTool("Stockpile")
+		elseif key == Enum.KeyCode.X then
+			ZoneAndBuildController.setTool("Cancel")
 		elseif key == Enum.KeyCode.Escape then
 			setTool({ Kind = "Select" })
 			State.select(nil)
@@ -361,7 +419,8 @@ function ZoneAndBuildController.init(parent: Instance)
 			local id = PixelMapRenderer.colonistAt(pos)
 			if id then
 				State.select(id)
-			else
+				Tooltip.hide("villager")
+			elseif not ZoneAndBuildController.PlayMode then
 				panDragging = true
 				lastPanPos = pos
 			end
@@ -389,6 +448,16 @@ function ZoneAndBuildController.init(parent: Instance)
 			return
 		end
 		updateHover(pos)
+		-- hovering a villager shows a short summary
+		if input.UserInputType == Enum.UserInputType.MouseMovement and dragStartX == nil and not painting then
+			local id = PixelMapRenderer.colonistAt(pos)
+			if id then
+				local title, body = villagerTip(id)
+				Tooltip.showAt(pos, title, body, "villager")
+			else
+				Tooltip.hide("villager")
+			end
+		end
 		local tx, ty = PixelMapRenderer.screenToTile(pos)
 		if tx == nil or ty == nil then
 			return

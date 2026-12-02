@@ -17,6 +17,12 @@ Net.Events = {
 	"PossessMove", -- client -> server: (x, y) predicted position while in Play mode
 	"PossessInteract", -- client -> server: (targetX, targetY) gather / pick up
 	"PossessCorrection", -- server -> client: (x, y) authoritative position after a rejected move
+	"StartResearch", -- client -> server: (topicId)
+	"CancelResearch", -- client -> server: ()
+	"QueueCraft", -- client -> server: (recipeId, count)
+	"CancelCraft", -- client -> server: (queueIndex)
+	"Equip", -- client -> server: (colonistId, slot, itemId or nil to unequip)
+	"SetSlotLock", -- client -> server: (colonistId, slot, locked)
 }
 
 Net.Functions = {

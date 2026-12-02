@@ -1,5 +1,7 @@
 --!strict
--- Buildings players can place as blueprints. Colonists haul the cost from a stockpile
+-- Buildings players can place as blueprints. Which ones are available comes from
+-- ResearchConfig (starting unlocks and research topics).
+-- Colonists haul the cost from a stockpile
 -- and then spend BuildSeconds of work (scaled by their Build skill) to finish them.
 
 export type BuildingDef = {
@@ -9,10 +11,10 @@ export type BuildingDef = {
 	BuildSeconds: number,
 	MaxHealth: number,
 	Walkable: boolean,
-	Idea: string, -- ItemsAndIdeasConfig.Ideas key that unlocks it
 	Order: number,
 	Sleeps: number?, -- how many colonists can sleep here at once
 	StarterOnly: boolean?, -- part of the starting camp, not in the build menu
+	Drinks: boolean?, -- villagers can drink here
 }
 
 local BuildingsConfig = {
@@ -24,7 +26,6 @@ local BuildingsConfig = {
 		BuildSeconds = 5,
 		MaxHealth = 50,
 		Walkable = true,
-		Idea = "SurvivalBasics",
 		Order = 0,
 		Sleeps = 3,
 		StarterOnly = true,
@@ -36,7 +37,6 @@ local BuildingsConfig = {
 		BuildSeconds = 3,
 		MaxHealth = 40,
 		Walkable = false,
-		Idea = "SurvivalBasics",
 		Order = 0,
 		StarterOnly = true,
 	},
@@ -47,7 +47,6 @@ local BuildingsConfig = {
 		BuildSeconds = 4,
 		MaxHealth = 60,
 		Walkable = false,
-		Idea = "SurvivalBasics",
 		Order = 0,
 		StarterOnly = true,
 	},
@@ -58,9 +57,18 @@ local BuildingsConfig = {
 		BuildSeconds = 6,
 		MaxHealth = 60,
 		Walkable = true,
-		Idea = "SurvivalBasics",
 		Order = 1,
 		Sleeps = 1,
+	},
+	Well = {
+		DisplayName = "Well",
+		Description = "Fresh water by the camp, so thirsty villagers don't walk to the shore.",
+		Cost = { Stone = 8, Wood = 4 },
+		BuildSeconds = 8,
+		MaxHealth = 150,
+		Walkable = false,
+		Order = 1.5,
+		Drinks = true,
 	},
 	WoodWall = {
 		DisplayName = "Log Wall",
@@ -69,17 +77,24 @@ local BuildingsConfig = {
 		BuildSeconds = 3,
 		MaxHealth = 120,
 		Walkable = false,
-		Idea = "SurvivalBasics",
 		Order = 2,
 	},
 	Workbench = {
 		DisplayName = "Workbench",
-		Description = "Crafting station for tools and furniture (recipes arrive in a later milestone).",
+		Description = "Crafting station: queue wooden and stone gear here (Craft panel, key C).",
 		Cost = { Wood = 12 },
 		BuildSeconds = 8,
 		MaxHealth = 100,
 		Walkable = false,
-		Idea = "Woodworking",
+		Order = 3,
+	},
+	ResearchTable = {
+		DisplayName = "Research Table",
+		Description = "Study new tools and buildings: pick a topic in the Research panel (key I).",
+		Cost = { Wood = 8 },
+		BuildSeconds = 6,
+		MaxHealth = 80,
+		Walkable = false,
 		Order = 3,
 	},
 	StoneHearth = {
@@ -89,7 +104,6 @@ local BuildingsConfig = {
 		BuildSeconds = 10,
 		MaxHealth = 200,
 		Walkable = false,
-		Idea = "Hearthcraft",
 		Order = 4,
 	},
 	StoneWall = {
@@ -99,7 +113,6 @@ local BuildingsConfig = {
 		BuildSeconds = 5,
 		MaxHealth = 300,
 		Walkable = false,
-		Idea = "Masonry",
 		Order = 5,
 	},
 	DryingRack = {
@@ -109,7 +122,6 @@ local BuildingsConfig = {
 		BuildSeconds = 6,
 		MaxHealth = 80,
 		Walkable = false,
-		Idea = "FoodPreservation",
 		Order = 6,
 	},
 	Kiln = {
@@ -119,7 +131,6 @@ local BuildingsConfig = {
 		BuildSeconds = 12,
 		MaxHealth = 220,
 		Walkable = false,
-		Idea = "Pottery",
 		Order = 7,
 	},
 	ArcaneAltar = {
@@ -129,7 +140,6 @@ local BuildingsConfig = {
 		BuildSeconds = 16,
 		MaxHealth = 250,
 		Walkable = false,
-		Idea = "ArcaneInsight",
 		Order = 8,
 	},
 	TradePost = {
@@ -139,7 +149,6 @@ local BuildingsConfig = {
 		BuildSeconds = 18,
 		MaxHealth = 250,
 		Walkable = false,
-		Idea = "Bartering",
 		Order = 9,
 	},
 } :: { [string]: BuildingDef }

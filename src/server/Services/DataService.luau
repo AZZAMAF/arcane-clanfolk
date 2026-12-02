@@ -10,6 +10,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared:WaitForChild("Types"))
 local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
+local ResearchConfig = require(Shared:WaitForChild("Config"):WaitForChild("ResearchConfig"))
 
 type ColonySaveData = Types.ColonySaveData
 type Wrapped = { Data: ColonySaveData?, LockJobId: string?, LockTime: number? }
@@ -57,6 +58,19 @@ local function isStudioApiError(err: string): boolean
 end
 
 -- Fills in fields added after a save was written, so old saves keep loading.
+-- Save version 2 and older unlocked buildings through Ideas. The Ideas are gone (Research
+-- Table, save version 3); this keeps every building an old save had already unlocked.
+local LEGACY_IDEA_UNLOCKS: { [string]: { string } } = {
+	SurvivalBasics = { "Bed", "Well", "WoodWall" },
+	Woodworking = { "Workbench" },
+	Hearthcraft = { "StoneHearth" },
+	Masonry = { "StoneWall" },
+	FoodPreservation = { "DryingRack" },
+	Pottery = { "Kiln" },
+	ArcaneInsight = { "ArcaneAltar" },
+	Bartering = { "TradePost" },
+}
+
 local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData): ColonySaveData
 	local default: ColonySaveData? = nil
 	local function getDefault(): ColonySaveData
@@ -76,7 +90,28 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 	raw.Version = GameConfig.SaveVersion
 	raw.Gold = raw.Gold or 0
 	raw.Gems = raw.Gems or 0
-	raw.UnlockedIdeas = raw.UnlockedIdeas or {}
+	if typeof(raw.Unlocked) ~= "table" then
+		raw.Unlocked = {}
+		if typeof(raw.UnlockedIdeas) == "table" then
+			for idea, on in raw.UnlockedIdeas do
+				local list = LEGACY_IDEA_UNLOCKS[idea]
+				if on and list then
+					for _, id in list do
+						raw.Unlocked[id] = true
+					end
+				end
+			end
+		end
+	end
+	for _, id in ResearchConfig.StartingUnlocks do
+		raw.Unlocked[id] = true
+	end
+	raw.UnlockedIdeas = nil
+	if typeof(raw.Research) ~= "table" then
+		raw.Research = { Completed = {} }
+	end
+	raw.Research.Completed = raw.Research.Completed or {}
+	raw.CraftQueue = raw.CraftQueue or {}
 	raw.Buildings = raw.Buildings or {}
 	raw.Stockpile = raw.Stockpile or {}
 	raw.GroundItems = raw.GroundItems or {}
@@ -96,7 +131,9 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 		for _, skill in GameConfig.SkillNames do
 			colonist.Skills[skill] = colonist.Skills[skill] or 1
 		end
-		colonist.Needs = colonist.Needs or { Hunger = 80, Warmth = 100, Sleep = 80, Mana = 0 }
+		colonist.Needs = colonist.Needs or { Hunger = 80, Warmth = 100, Sleep = 80, Mana = 0, Thirst = 90, Health = 100 }
+		colonist.Needs.Thirst = colonist.Needs.Thirst or 90 -- saves from before Thirst existed
+		colonist.Needs.Health = colonist.Needs.Health or 100
 		colonist.Traits = colonist.Traits or {}
 		colonist.Age = colonist.Age or 20
 		colonist.MageClass = colonist.MageClass or "None"
@@ -104,6 +141,7 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 		colonist.Origin = colonist.Origin or "Founder"
 		colonist.Relationships = colonist.Relationships or {}
 		colonist.Equipment = colonist.Equipment or {}
+		colonist.EquipmentLocked = colonist.EquipmentLocked or {}
 	end
 	return data
 end

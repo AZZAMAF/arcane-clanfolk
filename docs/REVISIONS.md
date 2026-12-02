@@ -1,0 +1,50 @@
+# Revisions requested 2026-12-01
+
+Playtest feedback from the owner, with the decisions taken.
+
+1. **Map looks flat.** Terrain and animation are monotone, with no colour shading. Reference:
+   a top-down mockup with cliffs, dry grass and gravel patches, a river, rock piles, wildlife
+   and cast shadows. *Decision: separate art pass later (codixel, preview first).*
+2. **Needs are invisible.** There is no sign when a villager is tired, hungry or thirsty.
+   *Decision: add a Thirst need. Villagers drink at the nearest water tile, and a Well can
+   be built near camp. Low needs show as icons above the villager and as bars on the card.*
+3. **Wolves at night.** 3 wolves each night; when the clan has more than 10 villagers,
+   5 more (8 in total).
+4. **Selecting villagers.** Click a villager on the map to open a card with their current
+   task. Hovering a villager shows a short summary.
+5. **Play mode.** While controlling a villager the player must still be able to manage the
+   other villagers (zones, build, priorities, cards).
+6. **Toolbar.** Hovering (or long-pressing on touch) a tool explains what it does. New order:
+   1 Select, 2 Build | 3 Chop, 4 Mine, 5 Forage, 6 Stockpile | X Cancel (last, set apart).
+
+# Revisions requested 2026-12-02
+
+7. **Wolves never attack.** Likely cause, read from the code but not yet seen in Studio:
+   wolves would not hunt anyone within 4 tiles of a fire, every villager is at the fire or
+   in a starter tent inside that radius at night, and sleepers woke and fled as soon as a
+   wolf came within 6 tiles. *Decision: the safe zone shrinks to 2 tiles
+   (`GameConfig.Wolves.FireFearRadius`), sleepers don't notice wolves until bitten, and a
+   bite wakes them. Walls and Guard villagers are the intended defence.* Still to confirm
+   in Studio whether wolves spawn at all.
+8. **Map still flat (repeat of #1).** *Decision: no longer deferred; it is the next task
+   after the wolf fix.*
+9. **Jobs are chosen by the player.** Villagers should not pick any job on their own.
+   They start plain: no tools in hand, no job outfit. Tools show once equipped.
+10. **Classes are support.** A class adds abilities so each villager feels unique. It
+   unlocks at **villager level 10**, a new overall level (about 1-20) that rises from all
+   work; skills stay 0-10 and keep driving work speed. Reaching a class gives its outfit
+   and a "<name> became a <class>!" notice.
+11. **More villager variety.** Add a Cook job and female villagers.
+12. **Layered character art.** The owner will draw body, hair, clothes and held tools as
+   separate PNG layers on one shared canvas (Gemini mockups from 2026-12-02 are the style
+   reference).
+
+Order for now: wolf fix, map, manual jobs and plain villagers, research and crafting
+(`docs/superpowers/specs/2026-12-02-research-crafting-design.md`), classes and levels,
+layered characters with female villagers and Cook.
+13. **Wild animals first.** Cows, sheep and deer from the owner's sprites roam the grass
+   at least 12 tiles from camp, graze, rest, stroll and run from villagers and wolves
+   (deer freeze for a moment, then bolt). In Play mode an E swing hits one; a dead animal
+   drops raw meat. Herds refill one animal per kind every 90 s. Livestock, pens, shearing,
+   milking, hides and wolves hunting animals come later. Tuning lives in
+   `GameConfig.Animals`.

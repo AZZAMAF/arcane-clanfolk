@@ -16,6 +16,7 @@ local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local UserArt = require(script.Parent.UserArt)
+local GameArt = require(script.Parent.GameArt)
 
 local T = GameConfig.TilePixels -- 16
 local N = GameConfig.GridSize
@@ -128,70 +129,49 @@ local function light(nx: number, ny: number): number
 end
 
 -- Terrain ---------------------------------------------------------------------------
--- Earthy, slightly muted palette: olive grass, straw-coloured dry meadows, grey-brown
--- gravel, bare camp dirt, warm sand and deep river water.
+-- Every terrain has a hue-shifted ramp: dark steps lean cool (blue/purple), light steps
+-- lean warm (yellow). A pixel's value comes from big soft sun patches, the terrain's own
+-- texture and local shading (cliff shadows, edge lips and rims, water depth), and is
+-- turned into a ramp colour in flat bands with a thin ordered-dither strip at each edge.
+-- Previewed and approved as art/preview/codixel/map/ (2026-12-02).
 
 local OUTLINE = rgb(38, 26, 20)
-local GRASS = { rgb(76, 106, 48), rgb(88, 118, 52), rgb(100, 130, 58), rgb(114, 140, 66) }
-local DRY = { rgb(146, 124, 62), rgb(160, 138, 70), rgb(172, 150, 80), rgb(186, 164, 94) }
-local GRAVEL = { rgb(112, 100, 84), rgb(124, 112, 94), rgb(136, 124, 104) }
-local DIRT = { rgb(104, 78, 54), rgb(118, 90, 62), rgb(130, 100, 70) }
-local SAND = { rgb(196, 160, 100), rgb(210, 176, 114), rgb(222, 190, 128) }
-local WATER = { rgb(44, 92, 176), rgb(52, 104, 188), rgb(60, 116, 198) }
-local ROCK = { rgb(70, 52, 40), rgb(88, 68, 52), rgb(106, 84, 64), rgb(126, 102, 78), rgb(148, 124, 98) }
-local FLOWERS = { rgb(240, 236, 220), rgb(240, 200, 80), rgb(220, 120, 160) }
+local RAMP: { [string]: { RGB } } = {
+	G = { rgb(40, 78, 58), rgb(52, 98, 56), rgb(72, 122, 54), rgb(98, 146, 56), rgb(130, 168, 62), rgb(168, 188, 80) },
+	Y = { rgb(128, 92, 58), rgb(160, 116, 60), rgb(190, 140, 68), rgb(212, 164, 82), rgb(228, 186, 102), rgb(240, 206, 134) },
+	D = { rgb(92, 72, 70), rgb(118, 92, 80), rgb(144, 114, 92), rgb(168, 138, 106), rgb(190, 162, 126), rgb(212, 188, 152) },
+	R = { rgb(90, 56, 50), rgb(118, 76, 58), rgb(146, 98, 68), rgb(172, 122, 84), rgb(196, 148, 104), rgb(218, 176, 130) },
+	S = { rgb(176, 124, 80), rgb(200, 150, 96), rgb(220, 174, 114), rgb(234, 196, 136), rgb(244, 216, 160) },
+	W = { rgb(28, 58, 112), rgb(34, 80, 142), rgb(44, 108, 170), rgb(60, 140, 190), rgb(86, 170, 200), rgb(130, 200, 206) },
+	K = { rgb(70, 44, 56), rgb(98, 62, 64), rgb(128, 84, 74), rgb(160, 110, 88), rgb(190, 140, 106), rgb(220, 176, 134) },
+}
+local GRASS = RAMP.G
 
 local function clamp01(v: number): number
 	return math.clamp(v, 0, 0.999)
 end
+local DRY = RAMP.Y
+local FLOWERS = { rgb(240, 236, 220), rgb(240, 200, 80), rgb(220, 120, 160) }
+local FOAM = rgb(226, 236, 214)
+local GLINT = rgb(236, 244, 220)
+local BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
+local STRIP = 0.28 -- width of the dither strip at the top of each band, in ramp steps
 
-local function terrainPixel(code: string, px: number, py: number): RGB
-	if code == "G" or code == "K" then
-		local n = math.noise(px / 10, py / 10, 0.37) * 0.8 + math.noise(px / 4, py / 4, 4.1) * 0.35
-		local c = pick(GRASS, clamp01(n + 0.5 + (hash(px, py, 1) - 0.5) * 0.2))
-		-- little grass blades: a lighter pixel with a darker one under it
-		if hash(px, py, 2) < 0.06 then
-			c = GRASS[4]
-		elseif hash(px, py - 1, 2) < 0.06 then
-			c = GRASS[1]
-		end
-		return c
-	elseif code == "Y" then
-		local n = math.noise(px / 9, py / 9, 1.2) * 0.8 + math.noise(px / 3, py / 3, 2.2) * 0.3
-		local c = pick(DRY, clamp01(n + 0.5 + (hash(px, py, 11) - 0.5) * 0.2))
-		-- dry grass strokes: short vertical lines
-		if hash(px, py // 3, 12) < 0.08 then
-			c = if py % 3 ~= 0 then DRY[1] else DRY[4]
-		end
-		return c
-	elseif code == "D" then
-		local c = pick(GRAVEL, clamp01(math.noise(px / 6, py / 6, 2.9) + 0.5 + (hash(px, py, 5) - 0.5) * 0.3))
-		if hash(px // 2, py // 2, 6) < 0.12 then
-			-- 2x2 pebble: light top-left, dark bottom-right
-			local a, b = px % 2, py % 2
-			c = if a == 0 and b == 0 then rgb(168, 158, 140) elseif a + b == 1 then rgb(150, 140, 124) else rgb(86, 76, 64)
-		end
-		return c
-	elseif code == "R" then
-		local c = pick(DIRT, clamp01(math.noise(px / 7, py / 7, 3.9) + 0.5 + (hash(px, py, 13) - 0.5) * 0.3))
-		if hash(px, py, 14) < 0.03 then
-			c = rgb(146, 118, 88)
-		end
-		return c
-	elseif code == "S" then
-		local c = pick(SAND, clamp01(math.noise(px / 6, py / 6, 1.7) + 0.5 + (hash(px, py, 3) - 0.5) * 0.3))
-		if hash(px, py, 4) < 0.03 then
-			c = rgb(176, 142, 88)
-		end
-		return c
+-- value 0..1 -> ramp colour, shifted by `shift` steps (details one step lighter/darker)
+local function band(ramp: { RGB }, v: number, px: number, py: number, shift: number?): RGB
+	local n = #ramp
+	local s = math.clamp(v * n, 0, n - 0.001)
+	local i = math.floor(s)
+	local f = s - i
+	if f > 1 - STRIP and (BAYER[bit32.band(py, 3) * 4 + bit32.band(px, 3) + 1] + 0.5) / 16 < (f - (1 - STRIP)) / STRIP then
+		i += 1
 	end
-	-- water
-	local c = pick(WATER, clamp01(math.noise(px / 12, py / 12, 3.3) + 0.5))
-	local wave = math.sin(px * 0.45 + math.noise(px / 8, py / 8, 9.1) * 6 + py * 1.1)
-	if wave > 0.94 and hash(px // 3, py, 7) < 0.5 then
-		c = rgb(108, 160, 224)
-	end
-	return c
+	return ramp[math.clamp(i + (shift or 0), 0, n - 1) + 1]
+end
+
+-- big soft light patches, roughly 5-8 tiles across
+local function sun(px: number, py: number): number
+	return math.noise(px / 120, py / 120, 7.7) * 0.8 + math.noise(px / 48, py / 48, 8.8) * 0.36
 end
 
 -- How far (in pixels) a higher terrain layer spills over its edge, wobbly.
@@ -218,17 +198,143 @@ local function edgeDistance(lx: number, ly: number, dx: number, dy: number): num
 	return if dx ~= 0 and dy ~= 0 then math.max(ex, ey) elseif dx ~= 0 then ex else ey
 end
 
+-- Water depth: each tile's distance (in tiles) to the nearest land tile, built once per
+-- terrain table (breadth-first from every land tile).
+local depthTerrain: { string }? = nil
+local depthField: { number } = {}
+
+local function ensureDepth(view: MapView)
+	if depthTerrain == view.Terrain then
+		return
+	end
+	depthTerrain = view.Terrain
+	local field = table.create(N * N, 99)
+	local queue = {}
+	for i = 1, N * N do
+		if view.Terrain[i] ~= "W" then
+			field[i] = 0
+			table.insert(queue, i)
+		end
+	end
+	local head = 1
+	while head <= #queue do
+		local i = queue[head]
+		head += 1
+		local x, y = (i - 1) % N, (i - 1) // N
+		for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local nx, ny = x + d[1], y + d[2]
+			if nx >= 0 and ny >= 0 and nx < N and ny < N then
+				local k = ny * N + nx + 1
+				if field[k] > field[i] + 1 then
+					field[k] = field[i] + 1
+					table.insert(queue, k)
+				end
+			end
+		end
+	end
+	depthField = field
+end
+
+-- Call after terrain codes change in place (the depth field is rebuilt on next paint).
+function PixelArt.invalidateTerrain()
+	depthTerrain = nil
+end
+
+local function depthAt(x: number, y: number): number
+	if x < 0 or y < 0 or x >= N or y >= N then
+		return 8
+	end
+	return depthField[y * N + x + 1]
+end
+
+-- smooth depth at a pixel: bilinear over tile centres
+local function depthPx(px: number, py: number): number
+	local fx, fy = px / T - 0.5, py / T - 0.5
+	local x0, y0 = math.floor(fx), math.floor(fy)
+	local tx, ty = fx - x0, fy - y0
+	local a, b = depthAt(x0, y0), depthAt(x0 + 1, y0)
+	local c, d = depthAt(x0, y0 + 1), depthAt(x0 + 1, y0 + 1)
+	return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+end
+
+-- One ground pixel of terrain `code`; `mod` adds local shading in value units.
+local function groundPixel(code: string, px: number, py: number, mod: number): RGB
+	local R = RAMP[code] or RAMP.G
+	if code == "W" then
+		local d = depthPx(px, py) + math.noise(px / 14, py / 14, 3.3) * 0.5
+		local v = 0.8 - math.min(1, d / 1.6) * 0.7 + sun(px, py) * 0.25 + mod
+		local wave = math.sin(px * 0.35 + math.noise(px / 9, py / 9, 9.1) * 6 + py * 0.9)
+		if hash(px, py, 71) < 0.004 and math.noise(px / 30, py / 30, 5.5) > 0.1 then
+			return GLINT
+		elseif wave > 0.93 and hash(px // 3, py, 7) < 0.45 then
+			return band(R, v, px, py, 1)
+		end
+		return band(R, v, px, py)
+	end
+	local v = 0.5 + sun(px, py) + mod
+	if code == "G" then
+		v += math.noise(px / 7, py / 7, 0.37) * 0.3 + math.noise(px / 2.7, py / 2.7, 4.1) * 0.1
+		-- grass blades: lit tip over a shaded root, one ramp step each way
+		if hash(px, py, 2) < 0.05 then
+			return band(R, v, px, py, 1)
+		elseif hash(px, py - 1, 2) < 0.05 then
+			return band(R, v, px, py, -1)
+		end
+	elseif code == "Y" then
+		v += math.noise(px / 8, py / 8, 1.2) * 0.3 + math.noise(px / 3, py / 9, 2.2) * 0.12
+		if hash(px, py // 3, 12) < 0.07 then
+			return band(R, v, px, py, if py % 3 == 0 then 1 else -1) -- dry stalk strokes
+		end
+	elseif code == "D" then
+		v += math.noise(px / 6, py / 6, 2.9) * 0.26
+		if hash(px // 2, py // 2, 6) < 0.13 then
+			-- 2x2 pebble: lit top-left, shaded bottom-right
+			local a, b = px % 2, py % 2
+			return band(R, v, px, py, if a == 0 and b == 0 then 2 elseif a + b == 1 then 1 else -2)
+		end
+	elseif code == "R" then
+		v += math.noise(px / 7, py / 7, 3.9) * 0.28 + math.noise(px / 3, py / 3, 3.1) * 0.08
+		if hash(px, py, 14) < 0.025 then
+			return band(R, v, px, py, 1)
+		end
+	else -- sand: soft wind ripples
+		v += math.noise(px / 6, py / 6, 1.7) * 0.12 + math.sin(px * 0.22 + py * 0.6 + math.noise(px / 10, py / 10, 2.4) * 4) * 0.03
+	end
+	return band(R, v, px, py)
+end
+
+-- Shadow cast onto ground by a cliff above it (and, softer, by one to the west, since
+-- light comes from the top-left). Returns a darkening in value units.
+local function cliffShadow(view: MapView, x: number, y: number, lx: number, ly: number, px: number): number
+	local s = 0
+	for k = 1, 2 do
+		if terrainAt(view, x, y - k) == "K" then
+			local d = (k - 1) * T + ly
+			local L = 18 + math.noise(px / 6, 0.5, 4.4) * 6
+			if d < L then
+				s = math.max(s, 0.34 * (1 - d / L))
+			end
+		end
+	end
+	if lx < 6 and terrainAt(view, x - 1, y) == "K" then
+		s = math.max(s, 0.16 * (1 - lx / 6))
+	end
+	return s
+end
+
 -- One terrain pixel with soft, irregular edges where a higher terrain layer overhangs
--- a lower one (grass over dry grass over gravel over dirt over sand over water).
+-- a lower one (grass over dry grass over gravel over dirt over sand over water): a lit
+-- rim on the higher layer's edge, a shaded lip on the lower side, foam on water.
 -- Cliffs are drawn separately, so they never bleed into their neighbours.
 local function blendedTerrain(view: MapView, x: number, y: number, lx: number, ly: number, uniform: boolean): RGB
 	local px, py = x * T + lx, y * T + ly
 	local own = terrainAt(view, x, y)
+	local shade = -cliffShadow(view, x, y, lx, ly, px)
 	if uniform then
-		return terrainPixel(own, px, py) -- fast path: all neighbours share this terrain
+		return groundPixel(own, px, py, shade) -- fast path: all neighbours share this terrain
 	end
 	local ownLayer = layerOf(own)
-	local band = edgeBand(px, py)
+	local bandW = edgeBand(px, py)
 	local best: string? = nil
 	local bestDepth = 99
 	local nearest = 99
@@ -238,61 +344,55 @@ local function blendedTerrain(view: MapView, x: number, y: number, lx: number, l
 				local other = terrainAt(view, x + dx, y + dy)
 				if other ~= own and other ~= "K" and layerOf(other) > ownLayer then
 					local d = edgeDistance(lx, ly, dx, dy)
-					if d < band and d < bestDepth then
+					if d < bandW and d < bestDepth then
 						best = other
 						bestDepth = d
 					end
-					nearest = math.min(nearest, d - band)
+					nearest = math.min(nearest, d - bandW)
 				end
 			end
 		end
 	end
 	if best then
-		return terrainPixel(best, px, py)
+		return groundPixel(best, px, py, shade + (if bandW - bestDepth < 1.2 then 0.12 else 0))
 	end
-	local c = terrainPixel(own, px, py)
 	if own == "W" then
-		-- dark wet edge right at the bank, lighter shallows just past it
-		if nearest < 1 then
-			c = rgb(30, 62, 122)
-		elseif nearest < 2.5 then
-			c = mix(c, rgb(96, 156, 220), 0.5)
+		if nearest < 1.2 then
+			return FOAM
+		elseif nearest < 3 then
+			shade += 0.12 -- lighter shallows just past the foam
 		end
-	elseif nearest < 1.5 then
-		c = mul(c, 0.82) -- darker lip just below a higher layer's edge gives depth
+	elseif nearest < 2 then
+		shade -= 0.14 -- shaded lip just below a higher layer's edge
 	end
-	return c
+	return groundPixel(own, px, py, shade)
 end
 
--- Cliff tiles: a rock face (rim on top, cracked vertical columns) where the ground
--- drops to the south, rubbly rock on the other plateau edges.
+-- Cliff tiles: a rock face (lit rim on top, cracked vertical columns darkening downward)
+-- where the ground drops to the south, rubbly blocks lit from the top-left elsewhere.
 local function cliffPixel(view: MapView, x: number, y: number, lx: number, ly: number): RGB
 	local px, py = x * T + lx, y * T + ly
-	local face = terrainAt(view, x, y + 1) ~= "K"
-	if face then
+	local R = RAMP.K
+	if terrainAt(view, x, y + 1) ~= "K" then
 		if ly < 3 then
-			if ly == 0 then
-				return ROCK[5]
-			end
-			return pick({ ROCK[3], ROCK[4], ROCK[5] }, clamp01(0.6 + (hash(px, py, 90) - 0.5) * 0.4))
+			return band(R, if ly == 0 then 0.95 else 0.8 + sun(px, py) * 0.3, px, py)
 		end
 		local column = (px + math.floor(math.noise(py / 6, px / 6, 4) * 4)) % 5
-		local c = pick(ROCK, clamp01(0.55 - (ly / 16) * 0.35 + (hash(px // 2, py // 3, 91) - 0.5) * 0.3))
+		local v = 0.66 - (ly / 16) * 0.42 + sun(px, py) * 0.3 + math.noise(px / 3, py / 5, 4.4) * 0.08
 		if column == 0 then
-			c = ROCK[1]
+			v -= 0.2
 		elseif column == 1 then
-			c = mul(c, 1.12)
+			v += 0.1
 		end
 		if ly >= 14 then
-			c = mul(c, 0.8)
+			v -= 0.12
 		end
-		return c
+		return band(R, v, px, py)
 	end
-	local c = pick({ ROCK[2], ROCK[3], ROCK[4], ROCK[5] }, clamp01(math.noise(px / 4, py / 4, 5.5) + 0.5 + (hash(px, py, 92) - 0.5) * 0.3))
-	if hash(px // 3, py // 3, 93) < 0.25 then
-		c = mul(c, 1.18)
-	end
-	return c
+	local n = math.noise(px / 4, py / 4, 5.5)
+	local nx = math.noise((px - 1) / 4, py / 4, 5.5)
+	local ny = math.noise(px / 4, (py - 1) / 4, 5.5)
+	return band(R, 0.6 + (n - nx) * 1.6 + (n - ny) * 1.6 + sun(px, py) * 0.3, px, py)
 end
 
 -- Objects ---------------------------------------------------------------------------
@@ -784,7 +884,131 @@ local function chest(): Sprite
 	end)
 end
 
+local WATER_TONES = { rgb(40, 84, 150), rgb(58, 116, 186), rgb(96, 156, 214), rgb(170, 214, 240) }
+
+local function well(): Sprite
+	return cached("Well", function()
+		local s = newSprite(16, 22)
+		-- stone ring with dark water inside
+		fillEllipse(s, 8, 15, 7, 5, function(x, y, nx, ny)
+			if nx * nx + ny * ny > 0.45 then
+				return pick(STONE, clamp01(light(nx, ny) + (hash(x // 2, y, 61) - 0.5) * 0.35))
+			end
+			return if ny < -0.1 then WATER_TONES[1] else WATER_TONES[2]
+		end)
+		put(s, 9, 15, WATER_TONES[4]) -- glint
+		-- two posts and a little roof
+		fillRect(s, 2, 4, 1, 10, WOOD[2])
+		fillRect(s, 13, 4, 1, 10, WOOD[1])
+		fillRect(s, 1, 2, 14, 2, WOOD[3])
+		fillRect(s, 1, 2, 14, 1, WOOD[4])
+		fillRect(s, 3, 6, 10, 1, WOOD[1]) -- crank bar
+		fillRect(s, 7, 7, 1, 5, rgb(120, 110, 96)) -- rope
+		fillRect(s, 6, 11, 3, 2, WOOD[2]) -- bucket
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 8, 19, 7.5, 1.6 }
+		return s
+	end)
+end
+
+-- Grey wolf seen from the side, facing right (mirror it to face left). Placeholder until
+-- the art pass in docs/REVISIONS.md #1.
+local FUR = { rgb(74, 74, 82), rgb(108, 108, 116), rgb(146, 146, 152), rgb(190, 188, 186) }
+local function wolfSprite(frame: number): Sprite
+	return cached("Wolf" .. frame, function()
+		local s = newSprite(20, 13)
+		-- body: light on the back, darker belly
+		fillEllipse(s, 9, 6.5, 6.5, 3, function(_x, _y, _nx, ny)
+			return if ny < -0.3 then FUR[3] elseif ny < 0.4 then FUR[2] else FUR[1]
+		end)
+		-- head and snout
+		fillEllipse(s, 15.5, 4.5, 2.6, 2.2, function(_x, _y, _nx, ny)
+			return if ny < 0 then FUR[3] else FUR[2]
+		end)
+		fillRect(s, 17, 5, 2, 1, FUR[2])
+		put(s, 19, 5, OUTLINE) -- nose
+		put(s, 15, 1, FUR[2]) -- ears
+		put(s, 16, 1, FUR[1])
+		put(s, 14, 2, FUR[2])
+		put(s, 16, 4, rgb(240, 200, 80)) -- eye
+		fillRect(s, 16, 6, 2, 1, FUR[4]) -- pale jaw
+		-- tail
+		for i, p in { { 2, 5 }, { 1, 4 }, { 0, 4 }, { 1, 5 } } do
+			put(s, p[1], p[2], if i == 3 then FUR[4] else FUR[2])
+		end
+		-- legs: two poses for a trot
+		local legs = if frame == 1 then { 5, 7, 11, 13 } else { 4, 8, 10, 14 }
+		for k, lx in legs do
+			local c = if k % 2 == 0 then FUR[1] else FUR[2]
+			fillRect(s, lx, 9, 1, 3, c)
+		end
+		outlineWith(s, OUTLINE)
+		s.Shadow = { 10, 12, 8, 1.2 }
+		return s
+	end)
+end
+
+function PixelArt.wolfSprite(frame: number, mirrored: boolean): Sprite
+	local base = wolfSprite(frame)
+	if not mirrored then
+		return base
+	end
+	return cached("WolfM" .. frame, function()
+		local s = newSprite(base.W, base.H)
+		for y = 0, base.H - 1 do
+			for x = 0, base.W - 1 do
+				local from = (y * base.W + x) * 4
+				local to = (y * base.W + (base.W - 1 - x)) * 4
+				buffer.writeu32(s.Buf, to, buffer.readu32(base.Buf, from))
+			end
+		end
+		return s
+	end)
+end
+
+-- 9x9 icons shown above a villager when a need runs low.
+local NEED_ICONS: { [string]: { string } } = {
+	-- . = clear, o = outline, a/b/c = light to dark
+	Thirst = { "....o....", "...oao...", "..oaabo..", "..oabbo..", ".oaabbbo.", ".oabbbco.", ".oabbcco.", "..obcco..", "...ooo..." },
+	Hunger = { ".....oo..", "....oao..", "..oooo...", ".oaabbo..", "oaabbbco.", "oabbbcco.", "oabbcco..", ".occco...", "..ooo...." },
+	Sleep = { "..ooo....", ".oaao....", "oaao.....", "oao......", "oao...oo.", "oaao.oao.", ".oaaoaao.", "..oaaaao.", "...oooo.." },
+	Warmth = { "....o....", ".o.oao.o.", "..oaaao..", ".oaabaao.", "oaabcbaao", ".oaabaao.", "..oaaao..", ".o.oao.o.", "....o...." },
+	Health = { ".oo...oo.", "oaao.oabo", "oaaaoabbo", "oaaabbbco", ".oabbbco.", "..obbco..", "...oco...", "....o....", "........." },
+}
+local NEED_TONES: { [string]: { RGB } } = {
+	Thirst = { rgb(170, 214, 240), rgb(80, 150, 220), rgb(40, 84, 150) },
+	Hunger = { rgb(236, 120, 110), rgb(196, 52, 60), rgb(130, 30, 44) },
+	Sleep = { rgb(230, 226, 170), rgb(200, 190, 110), rgb(150, 140, 70) },
+	Warmth = { rgb(220, 240, 255), rgb(150, 200, 240), rgb(90, 140, 200) },
+	Health = { rgb(250, 140, 140), rgb(214, 60, 70), rgb(140, 30, 44) },
+}
+function PixelArt.needIcon(kind: string): Sprite?
+	local rows = NEED_ICONS[kind]
+	if not rows then
+		return nil
+	end
+	return cached("Need" .. kind, function()
+		local s = newSprite(9, 9)
+		local tones = NEED_TONES[kind]
+		for y, row in rows do
+			for x = 1, #row do
+				local ch = string.sub(row, x, x)
+				local c = if ch == "o" then OUTLINE
+					elseif ch == "a" then tones[1]
+					elseif ch == "b" then tones[2]
+					elseif ch == "c" then tones[3]
+					else nil
+				if c then
+					put(s, x - 1, y - 1, c)
+				end
+			end
+		end
+		return s
+	end)
+end
+
 local BUILDING_SPRITES: { [string]: () -> Sprite } = {
+	Well = well,
 	Tent = tent,
 	Campfire = campfire,
 	Chest = chest,
@@ -796,6 +1020,7 @@ local BUILDING_SPRITES: { [string]: () -> Sprite } = {
 		return wall("Stone")
 	end,
 	Workbench = workbench,
+	ResearchTable = workbench, -- shares the workbench look until it gets its own art (ASSET_LIST #68)
 	StoneHearth = hearth,
 	DryingRack = dryingRack,
 	Kiln = kiln,
@@ -842,7 +1067,8 @@ local function objectAt(view: MapView, x: number, y: number): (Sprite?, boolean)
 		return PixelArt.buildingSprite(building.Type), meta ~= nil and meta.Blueprint == true
 	end
 	local code = view.Resources[index]
-	if code ~= EMPTY then
+	-- trees, rocks and bushes with 32 px art are ImageLabels on top (PixelMapRenderer props)
+	if code ~= EMPTY and not GameArt.ResourceCodes[code] then
 		return resourceSprite(code, x, y), false
 	end
 	return nil, false
@@ -973,6 +1199,7 @@ function PixelArt.composeTile(view: MapView, x: number, y: number): buffer
 	end
 
 	-- 1. terrain
+	ensureDepth(view)
 	local own = terrainAt(view, x, y)
 	if own == "K" then
 		for ly = 0, T - 1 do
@@ -994,20 +1221,12 @@ function PixelArt.composeTile(view: MapView, x: number, y: number): buffer
 				set(lx, ly, blendedTerrain(view, x, y, lx, ly, uniform))
 			end
 		end
-		-- a cliff face just north casts a short shadow onto this tile
-		if terrainAt(view, x, y - 1) == "K" then
-			for ly = 0, 2 do
-				for lx = 0, T - 1 do
-					darken(out, lx, ly, 0.6 + ly * 0.12)
-				end
-			end
-		end
 	end
 
 	-- 2. grass tufts and the odd flower on plain grass / dry grass
 	local plain = view.Resources[index] == EMPTY and view.BuildingAt[index] == nil and view.Ground[index] == nil
 	if plain and (own == "G" or own == "Y") then
-		local dark, lit = if own == "G" then GRASS[1] else DRY[1], if own == "G" then GRASS[4] else DRY[4]
+		local dark, lit = if own == "G" then GRASS[2] else DRY[2], if own == "G" then GRASS[5] else DRY[5]
 		for k = 1, 3 do
 			if hash(x, y, 85 + k) < 0.45 then
 				local gx = 2 + math.floor(hash(x, y, 87 + k) * 11)

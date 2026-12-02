@@ -20,12 +20,18 @@ local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local State = require(script.Parent.ClientColonyState)
+local Types = require(Shared:WaitForChild("Types"))
 local PixelArt = require(script.Parent.PixelArt)
 local UITheme = require(script.Parent.UITheme)
 local UserArt = require(script.Parent.UserArt)
+local GameArt = require(script.Parent.GameArt)
+local LoadingScreen = require(script.Parent.LoadingScreen)
 
 local N = GameConfig.GridSize
 local T = GameConfig.TilePixels
+-- art pixels per tile for the 32 px-scale sprites (villagers, wolves, props); the ground
+-- texture itself stays T (16) px per tile
+local ART = GameArt.ArtPixelsPerTile
 local CHUNK = 50 -- tiles per map image side
 local CHUNKS = math.ceil(N / CHUNK)
 local ZOOMS = { 16, 32, 48, 64, 80, 96 } -- on-screen pixels per tile (1x .. 6x pixel scale)
@@ -93,7 +99,9 @@ local function writeTile(index: number)
 	end
 end
 
-local function paintAll(status: TextLabel)
+local PAINT_STEPS = { "Planting the pines", "Filling the rivers", "Scattering the stones", "Lighting the campfire" }
+
+local function paintAll()
 	local images = chunkImages
 	if images then
 		local done = 0
@@ -112,7 +120,9 @@ local function paintAll(status: TextLabel)
 					end
 					done += 1
 					if done % 4 == 0 then
-						status.Text = string.format("Painting the island... %d%%", math.floor(done / (CHUNKS * N) * 100))
+						local p = done / (CHUNKS * N)
+						local stepName = PAINT_STEPS[math.min(#PAINT_STEPS, math.floor(p * #PAINT_STEPS) + 1)]
+						LoadingScreen.setProgress(0.1 + p * 0.85, string.format("%s... %d%%", stepName, math.floor(p * 100)))
 						task.wait()
 					end
 				end
@@ -227,6 +237,8 @@ type ColonistSprite = {
 	Name: TextLabel,
 	Carry: Frame,
 	Zzz: TextLabel,
+	Need: ImageLabel,
+	NeedKind: string,
 	Ring: Frame,
 	Work: Frame,
 	WorkFill: Frame,
@@ -270,17 +282,17 @@ local function makeColonistSprite(id: string): ColonistSprite
 
 	local image: ImageLabel? = nil
 	local body: Frame? = nil
-	local artName = UserArt.characterNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil)
-	local art = UserArt.character(artName)
+	local artName = GameArt.villagerNameFor(if view then view.MageClass else nil, if view then view.Outfit else nil, id)
+	local art = GameArt.villager(artName, false)
 	if art then
 		local label = Instance.new("ImageLabel")
 		label.Name = "Sprite"
 		label.BackgroundTransparency = 1
 		label.BorderSizePixel = 0
-		-- the drawings are ~27px tall on a 16px tile: anchor the feet near the tile bottom
+		-- the 32 px-scale drawings are ~45 px tall: anchor the feet near the tile bottom
 		label.AnchorPoint = Vector2.new(0.5, 1)
 		label.Position = UDim2.fromScale(0.5, 0.95)
-		label.Size = UDim2.fromScale(art.W / T, art.H / T)
+		label.Size = UDim2.fromScale(art.W / ART, art.H / ART)
 		label.ZIndex = 2
 		label.Parent = root
 		if UserArt.apply(label, art) then
@@ -344,6 +356,21 @@ local function makeColonistSprite(id: string): ColonistSprite
 	zzz.ZIndex = 5
 	zzz.Parent = root
 
+	-- the most urgent low need floats over the head (docs/REVISIONS.md #2)
+	local need = Instance.new("ImageLabel")
+	need.Name = "Need"
+	need.AnchorPoint = Vector2.new(0.5, 1)
+	need.Position = UDim2.fromScale(0.5, -0.8)
+	need.Size = UDim2.fromScale(11 / T, 11 / T)
+	need.BackgroundColor3 = Color3.fromRGB(246, 230, 190)
+	need.BackgroundTransparency = 0
+	need.BorderSizePixel = 0
+	need.Visible = false
+	need.ZIndex = 6
+	need.Parent = root
+	UITheme.corner(need, 3)
+	UITheme.stroke(need, Color3.fromRGB(70, 42, 26), 1)
+
 	local work = Instance.new("Frame")
 	work.Name = "WorkBar"
 	work.AnchorPoint = Vector2.new(0.5, 0)
@@ -370,6 +397,8 @@ local function makeColonistSprite(id: string): ColonistSprite
 		Name = name,
 		Carry = carry,
 		Zzz = zzz,
+		Need = need,
+		NeedKind = "",
 		Ring = ring,
 		Work = work,
 		WorkFill = workFill,
@@ -389,7 +418,33 @@ local function makeColonistSprite(id: string): ColonistSprite
 	}
 end
 
+-- Which need to show over a villager's head: the lowest one under its threshold,
+-- checked in order of danger. "" = all fine.
+local NEEDS = GameConfig.Needs
+local URGENT = {
+	{ Key = "Health", Below = 50 },
+	{ Key = "Thirst", Below = NEEDS.ThirstThreshold },
+	{ Key = "Hunger", Below = NEEDS.HungerThreshold },
+	{ Key = "Warmth", Below = NEEDS.WarmthThreshold },
+	{ Key = "Sleep", Below = NEEDS.SleepThreshold },
+}
+local function urgentNeed(view: Types.ColonistView): string
+	local needs = view.Needs :: any
+	for _, u in URGENT do
+		local v = needs[u.Key]
+		if typeof(v) == "number" and v < u.Below then
+			return u.Key
+		end
+	end
+	return ""
+end
+
+local syncWolves: () -> ()
+local syncAnimals: () -> ()
+
 local function onColonistsUpdated()
+	syncWolves()
+	syncAnimals()
 	local now = os.clock()
 	local seen: { [string]: boolean } = {}
 	for _, id in State.ColonistOrder do
@@ -413,6 +468,12 @@ local function onColonistsUpdated()
 			s.Carry.Visible = false
 		end
 		s.Zzz.Visible = view.State == "Sleeping"
+		local kind = urgentNeed(view)
+		if kind ~= s.NeedKind then
+			s.NeedKind = kind
+			local icon = if kind ~= "" then PixelArt.needIcon(kind) else nil
+			s.Need.Visible = icon ~= nil and UserArt.apply(s.Need, icon :: any)
+		end
 		s.Work.Visible = view.State == "Working"
 		s.WorkFill.Size = UDim2.fromScale(view.Progress, 1)
 	end
@@ -434,12 +495,14 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	if localPos then
 		x, y = localPos.X, localPos.Y
 	else
-		local a = math.clamp((os.clock() - s.T0) / TICK, 0, 1)
+		-- stretch each step a little past one tick so late packets don't cause a stop-start
+		local a = math.clamp((os.clock() - s.T0) / (TICK * 1.25), 0, 1)
 		x = s.FromX + (s.ToX - s.FromX) * a
 		y = s.FromY + (s.ToY - s.FromY) * a
 	end
 	local dx, dy = x - s.X, y - s.Y
-	local moving = math.abs(dx) + math.abs(dy) > 0.001
+	-- keep walking between server ticks too, so the cycle doesn't stutter to the idle pose
+	local moving = math.abs(dx) + math.abs(dy) > 0.001 or (localPos == nil and view.State == "Moving")
 	s.X, s.Y = x, y
 	s.Root.Position = UDim2.fromScale(x / N, y / N)
 	-- draw lower sprites in front of higher ones
@@ -449,9 +512,18 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	s.Ring.BackgroundColor3 = if selected then UITheme.Accent else Color3.new(0, 0, 0)
 	s.Ring.BackgroundTransparency = if selected then 0.25 else 0.65
 	s.Name.Visible = selected or ZOOMS[zoomIndex] >= 48
+	-- sit above the name tag when it shows; blink when the need is critical
+	s.Need.Position = UDim2.new(0.5, 0, -0.8, if s.Name.Visible then -15 else 0)
+	if s.Need.Visible then
+		local v = (view.Needs :: any)[s.NeedKind]
+		local critical = typeof(v) == "number" and v < 12
+		s.Need.ImageTransparency = if critical and math.floor(os.clock() * 3) % 2 == 0 then 0.6 else 0
+	end
 
 	if moving then
-		if math.abs(dx) > math.abs(dy) then
+		if math.abs(dx) + math.abs(dy) <= 0.001 then
+			-- paused between ticks: keep the last facing
+		elseif math.abs(dx) > math.abs(dy) then
 			s.Dir = "Side"
 			s.Mirrored = dx < 0
 		else
@@ -465,7 +537,7 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 	local image = s.Image
 	if image then
 		-- the art changes with the villager's role: a new mage class swaps the drawing
-		local artName = UserArt.characterNameFor(view.MageClass, view.Outfit)
+		local artName = GameArt.villagerNameFor(view.MageClass, view.Outfit, id)
 		if artName ~= s.ArtName then
 			s.ArtName = artName
 			s.Pose = ""
@@ -485,22 +557,31 @@ local function updateColonist(id: string, s: ColonistSprite, dt: number)
 		end
 		-- the drawings face the camera: walking left shows them mirrored
 		local mirrored = s.Dir == "Side" and s.Mirrored
-		if pose ~= s.Pose or mirrored ~= s.ShowMirrored then
-			local art = UserArt.character(pose, mirrored)
+		-- walking plays the 8-frame cycle at 12 fps; the key tracks which frame is shown
+		local walkFrame = if moving and not farmPose then math.floor(s.AnimTime * 12) % UserArt.WalkFrames else -1
+		local poseKey = if walkFrame >= 0 then pose .. "#w" .. walkFrame else pose
+		if poseKey ~= s.Pose or mirrored ~= s.ShowMirrored then
+			local standing = GameArt.villager(pose, mirrored)
+			local art = if walkFrame >= 0 and standing
+				then UserArt.walkOf(pose .. (if mirrored then "|m" else ""), standing, walkFrame)
+				else standing
 			if art and UserArt.apply(image, art) then
-				image.Size = UDim2.fromScale(art.W / T, art.H / T)
+				image.Size = UDim2.fromScale(art.W / ART, art.H / ART)
 			end
-			s.Pose = pose
+			s.Pose = poseKey
 			s.ShowMirrored = mirrored
 		end
 		local bob = 0
 		if moving then
-			bob = if math.floor(s.AnimTime * 8) % 2 == 0 then 0 else -1
+			bob = 0 -- the walk frames carry their own bob
 		elseif working and not farmPose then
 			bob = if math.floor(os.clock() * 5) % 2 == 0 then 0 else -1
 		end
-		image.Position = UDim2.fromScale(0.5, 0.95 + bob / T)
-		image.Rotation = if view.State == "Sleeping" then 90 else 0
+		image.Position = UDim2.fromScale(0.5, 0.95 + bob / ART)
+		local lying = view.State == "Sleeping" or view.State == "Downed"
+		image.Rotation = if lying then 90 else 0
+		image.ImageTransparency = if view.State == "Downed" then 0.25 else 0
+		image.ImageColor3 = if view.State == "Downed" then Color3.fromRGB(255, 170, 170) else Color3.new(1, 1, 1)
 	end
 end
 
@@ -513,23 +594,523 @@ function PixelMapRenderer.colonistPosition(id: string): (number?, number?)
 	return nil, nil
 end
 
+-- The villager under the cursor. The drawings stand about 1.7 tiles tall with their feet
+-- on the tile, so the hit box covers the whole body, not just the tile. At far zoom the
+-- box never gets smaller than MIN_HIT_PX on screen so villagers stay clickable.
+local MIN_HIT_PX = 14
 function PixelMapRenderer.colonistAt(screenPos: Vector2): string?
 	local wx, wy = PixelMapRenderer.screenToWorld(screenPos)
+	local minTiles = MIN_HIT_PX / PixelMapRenderer.tilePx()
+	local halfW = math.max(0.55, minTiles)
 	local best: string? = nil
-	local bestDist = 0.75
+	local bestDist = math.huge
 	for id, s in sprites do
-		local d = math.sqrt((s.X + 0.5 - wx) ^ 2 + (s.Y + 0.5 - wy) ^ 2)
-		if d < bestDist then
-			best = id
-			bestDist = d
+		local cx = s.X + 0.5
+		local top, bottom = s.Y - 0.75, s.Y + 1
+		if bottom - top < minTiles * 2 then
+			local mid = (top + bottom) / 2
+			top, bottom = mid - minTiles, mid + minTiles
+		end
+		if math.abs(wx - cx) <= halfW and wy >= top and wy <= bottom then
+			-- several overlap: take the one whose body centre is closest
+			local d = (wx - cx) ^ 2 + (wy - (s.Y + 0.1)) ^ 2
+			if d < bestDist then
+				best, bestDist = id, d
+			end
 		end
 	end
 	return best
 end
 
+-- Wolves --------------------------------------------------------------------------------
+
+type WolfSprite = { Root: ImageLabel, Eyes: Frame, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean, State: string }
+local wolfSprites: { [string]: WolfSprite } = {}
+
+syncWolves = function()
+	local now = os.clock()
+	local seen: { [string]: boolean } = {}
+	for _, w in State.Wolves do
+		seen[w.Id] = true
+		local ws = wolfSprites[w.Id]
+		if not ws then
+			local img = Instance.new("ImageLabel")
+			img.Name = "Wolf_" .. w.Id
+			img.BackgroundTransparency = 1
+			img.AnchorPoint = Vector2.new(0.5, 1)
+			img.ResampleMode = Enum.ResamplerMode.Pixelated
+			img.Parent = colonistLayer
+			-- eyes stay visible on top of the night darkness
+			local eyes = Instance.new("Frame")
+			eyes.Name = "WolfEyes"
+			eyes.AnchorPoint = Vector2.new(0.5, 0.5)
+			eyes.Size = UDim2.fromScale(2 / ART / N, 1 / ART / N)
+			eyes.BackgroundColor3 = Color3.fromRGB(255, 214, 90)
+			eyes.BorderSizePixel = 0
+			eyes.ZIndex = 20
+			eyes.Parent = world
+			ws = { Root = img, Eyes = eyes, FromX = w.X, FromY = w.Y, ToX = w.X, ToY = w.Y, X = w.X, Y = w.Y, T0 = now, Left = false, State = w.State }
+			wolfSprites[w.Id] = ws
+		end
+		local wsr = ws :: WolfSprite
+		wsr.FromX, wsr.FromY = wsr.X, wsr.Y
+		wsr.ToX, wsr.ToY = w.X, w.Y
+		wsr.T0 = now
+		wsr.State = w.State
+	end
+	for id, ws in wolfSprites do
+		if not seen[id] then
+			ws.Root:Destroy()
+			ws.Eyes:Destroy()
+			wolfSprites[id] = nil
+		end
+	end
+end
+
+local function updateWolves(night: number)
+	for _, ws in wolfSprites do
+		local a = math.clamp((os.clock() - ws.T0) / (TICK * 1.25), 0, 1)
+		local x = ws.FromX + (ws.ToX - ws.FromX) * a
+		local y = ws.FromY + (ws.ToY - ws.FromY) * a
+		local dx = x - ws.X
+		local moving = math.abs(dx) + math.abs(y - ws.Y) > 0.001
+		if math.abs(dx) > 0.001 then
+			ws.Left = dx < 0
+		end
+		ws.X, ws.Y = x, y
+		-- Bite: lunge. Hunting or fleeing on the move: run. Leaving: walk. Standing: growl.
+		local anim = if ws.State == "Bite" then "lunge"
+			elseif not moving then "idle"
+			elseif ws.State == "Leave" then "walk"
+			else "run"
+		local frame = math.floor(os.clock() / GameArt.wolfDelay(anim))
+		local key = anim .. (frame % 6) .. (if ws.Left then "L" else "R")
+		if ws.Root:GetAttribute("Pose") ~= key then
+			ws.Root:SetAttribute("Pose", key)
+			-- the sheets face right; mirror when heading left
+			local sprite = GameArt.wolfFrame(anim, frame, ws.Left)
+			if sprite then
+				ws.Root.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+				UserArt.apply(ws.Root, sprite)
+			end
+		end
+		ws.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
+		ws.Root.ZIndex = 10 + math.floor(y * 4)
+		-- eye glow sits on the head: about 0.6 tile ahead of centre, 0.66 tile above the paws
+		local eyeX = x + 0.5 + (if ws.Left then -0.6 else 0.6)
+		ws.Eyes.Position = UDim2.fromScale(eyeX / N, (y + 0.95 - 21 / ART) / N)
+		ws.Eyes.BackgroundTransparency = 1 - night
+	end
+end
+
+-- Wild animals ---------------------------------------------------------------------------
+-- Cows, sheep and deer from AnimalService, drawn like wolves with the 32 px sheets.
+
+type AnimalSprite = { Root: ImageLabel, Kind: string, FromX: number, FromY: number, ToX: number, ToY: number, X: number, Y: number, T0: number, Left: boolean, State: string }
+local animalSprites: { [string]: AnimalSprite } = {}
+
+-- server state -> animation, with fallbacks for kinds that lack one (sheep can't lie down)
+local ANIMAL_ANIM: { [string]: { string } } = {
+	Idle = { "idle" },
+	Graze = { "graze", "idle" },
+	Rest = { "rest", "graze", "idle" },
+	Walk = { "walk" },
+	Run = { "run" },
+	Alert = { "alert", "idle" },
+}
+
+syncAnimals = function()
+	local now = os.clock()
+	local seen: { [string]: boolean } = {}
+	for _, a in State.Animals do
+		seen[a.Id] = true
+		local s = animalSprites[a.Id]
+		if not s then
+			local img = Instance.new("ImageLabel")
+			img.Name = "Animal_" .. a.Kind .. "_" .. a.Id
+			img.BackgroundTransparency = 1
+			img.AnchorPoint = Vector2.new(0.5, 1)
+			img.ResampleMode = Enum.ResamplerMode.Pixelated
+			img.Parent = colonistLayer
+			s = { Root = img, Kind = a.Kind, FromX = a.X, FromY = a.Y, ToX = a.X, ToY = a.Y, X = a.X, Y = a.Y, T0 = now, Left = false, State = a.State }
+			animalSprites[a.Id] = s
+		end
+		local sr = s :: AnimalSprite
+		sr.FromX, sr.FromY = sr.X, sr.Y
+		sr.ToX, sr.ToY = a.X, a.Y
+		sr.T0 = now
+		sr.State = a.State
+	end
+	for id, s in animalSprites do
+		if not seen[id] then
+			s.Root:Destroy()
+			animalSprites[id] = nil
+		end
+	end
+end
+
+local function updateAnimals()
+	for _, s in animalSprites do
+		local t = math.clamp((os.clock() - s.T0) / (TICK * 1.25), 0, 1)
+		local x = s.FromX + (s.ToX - s.FromX) * t
+		local y = s.FromY + (s.ToY - s.FromY) * t
+		local dx = x - s.X
+		if math.abs(dx) > 0.001 then
+			s.Left = dx < 0
+		end
+		s.X, s.Y = x, y
+		local anim = "idle"
+		for _, option in ANIMAL_ANIM[s.State] or { "idle" } do
+			if GameArt.creatureFrame(s.Kind, option, 0, false) then
+				anim = option
+				break
+			end
+		end
+		local frame = math.floor(os.clock() / GameArt.creatureDelay(s.Kind, anim))
+		local key = anim .. (frame % 6) .. (if s.Left then "L" else "R")
+		if s.Root:GetAttribute("Pose") ~= key then
+			s.Root:SetAttribute("Pose", key)
+			-- the sheets face right; mirror when heading left
+			local sprite = GameArt.creatureFrame(s.Kind, anim, frame, s.Left)
+			if sprite then
+				s.Root.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+				UserArt.apply(s.Root, sprite)
+			end
+		end
+		s.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
+		s.Root.ZIndex = 10 + math.floor(y * 4)
+	end
+end
+
+-- Props ---------------------------------------------------------------------------------
+-- Trees, rocks, bushes and grass decoration drawn with the 32 px art as ImageLabels in the
+-- colonist layer, so they sort by y with villagers and wolves. Only tiles near the screen
+-- get a label (docs/superpowers/specs/2026-12-02-hybrid-renderer-design.md).
+
+type PropLabel = { Label: ImageLabel, Shadow: Frame?, Key: string }
+local props: { [number]: PropLabel } = {}
+local propDirty: { [number]: boolean } = {}
+local propRect = { X0 = 0, Y0 = 0, X1 = -1, Y1 = -1 }
+local PROP_MARGIN = 3 -- tiles beyond the screen edge that keep their labels
+
+local function wantedProp(index: number): (string?, boolean, boolean)
+	local x, y = GridMath.fromIndex(index)
+	local code = State.Resources[index]
+	local plain = code == GameConfig.Empty and State.Terrain[index] == "G" and State.BuildingAt[index] == nil
+		and State.Ground[index] == nil and State.Zones[index] == GameConfig.Empty
+	local name, mirrored = GameArt.propFor(x, y, code, plain)
+	return name, mirrored, GameArt.ResourceCodes[code] == true
+end
+
+local function dropProp(index: number)
+	local p = props[index]
+	if p then
+		p.Label:Destroy()
+		if p.Shadow then
+			p.Shadow:Destroy()
+		end
+		props[index] = nil
+	end
+end
+
+local function placeProp(index: number)
+	local name, mirrored, isResource = wantedProp(index)
+	local key = if name then name .. (if mirrored then "|m" else "") else ""
+	local current = props[index]
+	if current and current.Key == key then
+		return
+	end
+	dropProp(index)
+	if not name then
+		return
+	end
+	local sprite = GameArt.prop(name, mirrored)
+	if not sprite then
+		return
+	end
+	local x, y = GridMath.fromIndex(index)
+	local label = Instance.new("ImageLabel")
+	label.Name = "Prop_" .. name
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
+	label.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.97) / N)
+	-- just in front of anyone standing on this tile's row, behind the row below
+	label.ZIndex = 10 + math.floor(y * 4) + 2
+	label.Parent = colonistLayer
+	if not UserArt.apply(label, sprite) then
+		label:Destroy()
+		return
+	end
+	local shadow: Frame? = nil
+	if isResource then
+		-- soft ground shadow so trees and rocks sit on the grass
+		local f = Instance.new("Frame")
+		f.Name = "PropShadow"
+		f.AnchorPoint = Vector2.new(0.5, 0.5)
+		f.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.9) / N)
+		f.Size = UDim2.fromScale(math.min(1.3, sprite.W / ART * 0.8) / N, 0.32 / N)
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BackgroundTransparency = 0.7
+		f.BorderSizePixel = 0
+		f.ZIndex = 10 + math.floor(y * 4) + 1
+		f.Parent = colonistLayer
+		UITheme.corner(f, 999)
+		shadow = f
+	end
+	props[index] = { Label = label, Shadow = shadow, Key = key }
+end
+
+local function syncProps()
+	local size = viewport.AbsoluteSize
+	local px = ZOOMS[zoomIndex]
+	local halfW, halfH = size.X / 2 / px, size.Y / 2 / px
+	local x0 = math.max(0, math.floor(camX - halfW) - PROP_MARGIN)
+	local x1 = math.min(N - 1, math.ceil(camX + halfW) + PROP_MARGIN)
+	-- tall trees reach up from the rows below the screen
+	local y0 = math.max(0, math.floor(camY - halfH) - PROP_MARGIN)
+	local y1 = math.min(N - 1, math.ceil(camY + halfH) + PROP_MARGIN + 2)
+	local r = propRect
+	if x0 ~= r.X0 or y0 ~= r.Y0 or x1 ~= r.X1 or y1 ~= r.Y1 then
+		r.X0, r.Y0, r.X1, r.Y1 = x0, y0, x1, y1
+		for index in props do
+			local x, y = GridMath.fromIndex(index)
+			if x < x0 or x > x1 or y < y0 or y > y1 then
+				dropProp(index)
+			end
+		end
+		for y = y0, y1 do
+			for x = x0, x1 do
+				placeProp(GridMath.toIndex(x, y))
+			end
+		end
+		table.clear(propDirty)
+		return
+	end
+	for index in propDirty do
+		propDirty[index] = nil
+		local x, y = GridMath.fromIndex(index)
+		if x >= x0 and x <= x1 and y >= y0 and y <= y1 then
+			placeProp(index)
+		end
+	end
+end
+
 -- Setup -------------------------------------------------------------------------------
 
+-- Night and sun ---------------------------------------------------------------------------
+-- Day: a warm sun glow from the top-left of the screen, fading out at night.
+-- Night: a low-res light map over the island (LIGHT_RES cells per tile): deep blue that
+-- keeps some of the ground's colour, opened up around every fire in stepped, dithered
+-- rings that warm toward the flame and flicker a little. The sea around the island gets
+-- plain blue frames. Without EditableImage it falls back to a dark frame with soft rings.
+-- Previewed and approved as art/preview/codixel/map/ (2026-12-02).
+
+local LIGHT_RES = 3
+local LIGHT_RADIUS = 6.5 -- tiles of firelight at full night
+local NIGHT_COLOR = { 16, 22, 58 }
+local FIRE_COLOR = { 255, 170, 80 }
+local CORE_COLOR = { 255, 236, 170 }
+local NIGHT_ALPHA = 0.62
+local LIGHT_BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
+
+local darkness: Frame? = nil
+local lightImage: any = nil
+local lightLabel: ImageLabel? = nil
+local seaFrames: { Frame } = {}
+local sunWarm: Frame? = nil
+local sunCool: Frame? = nil
+local lightBuf: buffer? = nil
+local lightTimer = 0
+local lastNight = -1
+local glows: { [string]: { Frame } } = {}
+local GLOW_RINGS = { { 5.5, 0.82 }, { 4, 0.72 }, { 2.5, 0.6 } } -- radius in tiles, opacity at full night
+local glowCheck = 0
+
+local function nightAmount(): number
+	local dn = GameConfig.DayNight
+	local t = (State.Clock + (os.clock() - State.ClockAt) / dn.DayLength) % 1
+	local dusk = dn.NightStart
+	if t < 0.04 then
+		return 1 - t / 0.04 -- dawn
+	elseif t < dusk - 0.06 then
+		return 0
+	elseif t < dusk + 0.02 then
+		return (t - (dusk - 0.06)) / 0.08 -- dusk
+	end
+	return 1
+end
+
+local function refreshGlows()
+	local seen: { [string]: boolean } = {}
+	for id, b in State.Buildings do
+		local isBlueprint = b.Metadata ~= nil and b.Metadata.Blueprint == true
+		if GameConfig.DayNight.HeatSources[b.Type] and not isBlueprint then
+			seen[id] = true
+			if not glows[id] then
+				local rings = {}
+				for i, ring in GLOW_RINGS do
+					local f = Instance.new("Frame")
+					f.Name = "Glow"
+					f.AnchorPoint = Vector2.new(0.5, 0.5)
+					f.Position = UDim2.fromScale((b.GridX + 0.5) / N, (b.GridY + 0.5) / N)
+					f.Size = UDim2.fromScale(ring[1] * 2 / N, ring[1] * 2 / N)
+					f.BackgroundColor3 = Color3.fromRGB(255, 170, 70)
+					f.BackgroundTransparency = 1
+					f.BorderSizePixel = 0
+					f.ZIndex = 16 + i
+					f.Parent = world
+					UITheme.corner(f, 999)
+					rings[i] = f
+				end
+				glows[id] = rings
+			end
+		end
+	end
+	for id, rings in glows do
+		if not seen[id] then
+			for _, f in rings do
+				f:Destroy()
+			end
+			glows[id] = nil
+		end
+	end
+end
+
+-- Fills the light map for the given night amount. `full` repaints every cell (dusk and
+-- dawn move the darkness); otherwise only the boxes around fires are redone (flicker).
+local lastFireBoxes: { { number } } = {}
+local function paintLight(night: number, full: boolean)
+	local img = lightImage
+	local buf = lightBuf
+	if not img or not buf then
+		return
+	end
+	local fires = {}
+	for _, b in State.Buildings do
+		local isBlueprint = b.Metadata ~= nil and b.Metadata.Blueprint == true
+		if GameConfig.DayNight.HeatSources[b.Type] and not isBlueprint then
+			table.insert(fires, { b.GridX + 0.5, b.GridY + 0.5 })
+		end
+	end
+	local size = N * LIGHT_RES
+	local t = os.clock()
+	local radius = LIGHT_RADIUS * (1 + 0.025 * math.sin(t * 9) + 0.015 * math.sin(t * 23))
+	local baseA = NIGHT_ALPHA * night
+	-- cell boxes to repaint: the whole map, or each fire's box plus last paint's boxes
+	-- (so a fire that went out gets dark again)
+	local boxes: { { number } } = {}
+	local reach = math.ceil((radius + 0.3) * LIGHT_RES)
+	for _, f in fires do
+		local fx, fy = math.floor(f[1] * LIGHT_RES), math.floor(f[2] * LIGHT_RES)
+		table.insert(boxes, { math.max(0, fx - reach), math.max(0, fy - reach), math.min(size - 1, fx + reach), math.min(size - 1, fy + reach) })
+	end
+	local todo = if full then { { 0, 0, size - 1, size - 1 } } else table.clone(boxes)
+	if not full then
+		for _, bx in lastFireBoxes do
+			table.insert(todo, bx)
+		end
+	end
+	lastFireBoxes = boxes
+	for _, box in todo do
+		for cy = box[2], box[4] do
+			local wy = (cy + 0.5) / LIGHT_RES
+			for cx = box[1], box[3] do
+				local wx = (cx + 0.5) / LIGHT_RES
+				local lit = 0
+				for _, f in fires do
+					local dx, dy = wx - f[1], wy - f[2]
+					if math.abs(dx) < radius and math.abs(dy) < radius then
+						local wobble = radius + math.sin(math.atan2(dy, dx) * 5) * 0.25
+						local l = math.max(0, 1 - math.sqrt(dx * dx + dy * dy) / wobble)
+						lit = math.max(lit, l * l * (3 - 2 * l))
+					end
+				end
+				-- five light steps with a dither strip between them
+				local s = lit * 5
+				local i = math.floor(s)
+				local fr = s - i
+				if fr > 0.75 and (LIGHT_BAYER[(cy % 4) * 4 + (cx % 4) + 1] + 0.5) / 16 < (fr - 0.75) / 0.25 then
+					i += 1
+				end
+				local step = math.min(1, i / 5)
+				local r, g, b, a
+				if step <= 0 then
+					r, g, b, a = NIGHT_COLOR[1], NIGHT_COLOR[2], NIGHT_COLOR[3], baseA
+				else
+					local k = math.min(1, step * 1.3)
+					local core = math.max(0, step - 0.7) / 0.3
+					r = NIGHT_COLOR[1] + (FIRE_COLOR[1] - NIGHT_COLOR[1]) * k + (CORE_COLOR[1] - FIRE_COLOR[1]) * core
+					g = NIGHT_COLOR[2] + (FIRE_COLOR[2] - NIGHT_COLOR[2]) * k + (CORE_COLOR[2] - FIRE_COLOR[2]) * core
+					b = NIGHT_COLOR[3] + (FIRE_COLOR[3] - NIGHT_COLOR[3]) * k + (CORE_COLOR[3] - FIRE_COLOR[3]) * core
+					a = baseA * (1 - k) + 0.2 * night * k
+				end
+				local o = (cy * size + cx) * 4
+				buffer.writeu8(buf, o, math.clamp(math.floor(r), 0, 255))
+				buffer.writeu8(buf, o + 1, math.clamp(math.floor(g), 0, 255))
+				buffer.writeu8(buf, o + 2, math.clamp(math.floor(b), 0, 255))
+				buffer.writeu8(buf, o + 3, math.clamp(math.floor(a * 255), 0, 255))
+			end
+		end
+	end
+	img:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), buf)
+end
+
+local function updateNight(dt: number)
+	local night = nightAmount()
+	-- warm sun glow by day, gone at night
+	if sunWarm then
+		sunWarm.BackgroundTransparency = night
+	end
+	if sunCool then
+		sunCool.BackgroundTransparency = night
+	end
+	if lightImage then
+		for _, f in seaFrames do
+			f.BackgroundTransparency = 1 - NIGHT_ALPHA * night
+		end
+		local label = lightLabel :: ImageLabel
+		if night <= 0.001 then
+			label.Visible = false
+			lastNight = 0
+			return
+		end
+		label.Visible = true
+		-- repaint about 6 times a second (fire flicker), or at once when the dusk level moves
+		lightTimer -= dt
+		if math.abs(night - lastNight) > 0.02 then
+			lightTimer = 1 / 6
+			lastNight = night
+			paintLight(night, true)
+		elseif lightTimer <= 0 then
+			lightTimer = 1 / 6
+			paintLight(lastNight, false)
+		end
+		return
+	end
+	local d = darkness
+	if not d then
+		return
+	end
+	glowCheck -= dt
+	if glowCheck <= 0 then
+		glowCheck = 1
+		refreshGlows()
+	end
+	d.BackgroundTransparency = 1 - 0.58 * night
+	-- the fire flickers a little
+	local flicker = 0.03 * math.sin(os.clock() * 9) + 0.02 * math.sin(os.clock() * 23)
+	for _, rings in glows do
+		for i, f in rings do
+			local opacity = (1 - GLOW_RINGS[i][2]) * night
+			f.BackgroundTransparency = math.clamp(1 - opacity - flicker * night, 0, 1)
+		end
+	end
+end
+
 local function onRender(dt: number)
+	updateNight(dt)
 	-- camera keys
 	if PixelMapRenderer.PanKeysEnabled and UserInputService:GetFocusedTextBox() == nil then
 		local speed = 900 * dt
@@ -558,6 +1139,7 @@ local function onRender(dt: number)
 		camY += (fy + 0.5 - camY) * math.min(1, dt * 8)
 	end
 	applyCamera()
+	syncProps()
 
 	-- redraw changed tiles (bounded per frame)
 	local budget = 48
@@ -573,6 +1155,8 @@ local function onRender(dt: number)
 	for id, s in sprites do
 		updateColonist(id, s, dt)
 	end
+	updateWolves(nightAmount())
+	updateAnimals()
 end
 
 function PixelMapRenderer.init(parent: Instance)
@@ -591,14 +1175,6 @@ function PixelMapRenderer.init(parent: Instance)
 	world.Name = "World"
 	world.BackgroundTransparency = 1
 	world.Parent = viewport
-
-	local status = UITheme.label("Painting the island...", 18, viewport, UITheme.Font)
-	status.AnchorPoint = Vector2.new(0.5, 0.5)
-	status.Position = UDim2.fromScale(0.5, 0.5)
-	status.Size = UDim2.fromOffset(600, 30)
-	status.TextXAlignment = Enum.TextXAlignment.Center
-	status.TextColor3 = Color3.new(1, 1, 1)
-	status.ZIndex = 50
 
 	local images: { any } = {}
 	for cy = 0, CHUNKS - 1 do
@@ -658,6 +1234,83 @@ function PixelMapRenderer.init(parent: Instance)
 	colonistLayer.ZIndex = 10
 	colonistLayer.Parent = world
 
+	-- sun glow: screen-space, above the map and below the HUD guis
+	local warm = Instance.new("Frame")
+	warm.Name = "SunGlow"
+	warm.Size = UDim2.fromScale(1, 1)
+	warm.BackgroundColor3 = Color3.fromRGB(255, 226, 150)
+	warm.BorderSizePixel = 0
+	warm.ZIndex = 2
+	warm.Active = false
+	local warmGrad = Instance.new("UIGradient")
+	warmGrad.Rotation = 35
+	warmGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.66),
+		NumberSequenceKeypoint.new(0.45, 0.94),
+		NumberSequenceKeypoint.new(0.7, 1),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	warmGrad.Parent = warm
+	warm.Parent = viewport
+	sunWarm = warm
+	local cool = Instance.new("Frame")
+	cool.Name = "SunFalloff"
+	cool.Size = UDim2.fromScale(1, 1)
+	cool.BackgroundColor3 = Color3.fromRGB(34, 30, 64)
+	cool.BorderSizePixel = 0
+	cool.ZIndex = 2
+	cool.Active = false
+	local coolGrad = Instance.new("UIGradient")
+	coolGrad.Rotation = 35
+	coolGrad.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.7, 1),
+		NumberSequenceKeypoint.new(1, 0.84),
+	})
+	coolGrad.Parent = cool
+	cool.Parent = viewport
+	sunCool = cool
+
+	-- night light map over the island, plain blue frames over the sea around it
+	local lightSize = N * LIGHT_RES
+	local limg = tryCreateEditable(Vector2.new(lightSize, lightSize))
+	if limg then
+		lightImage = limg
+		lightBuf = buffer.create(lightSize * lightSize * 4)
+		local label = imageLabelFor(limg, world)
+		label.Name = "NightLight"
+		label.Size = UDim2.fromScale(1, 1)
+		label.ZIndex = 15
+		label.Visible = false
+		lightLabel = label
+		-- top, bottom, left, right of the island, each reaching 1.5 islands out
+		for _, r in { { -1.5, -1.5, 4, 1.5 }, { -1.5, 1, 4, 1.5 }, { -1.5, 0, 1.5, 1 }, { 1, 0, 1.5, 1 } } do
+			local f = Instance.new("Frame")
+			f.Name = "NightSea"
+			f.Position = UDim2.fromScale(r[1], r[2])
+			f.Size = UDim2.fromScale(r[3], r[4])
+			f.BackgroundColor3 = Color3.fromRGB(NIGHT_COLOR[1], NIGHT_COLOR[2], NIGHT_COLOR[3])
+			f.BackgroundTransparency = 1
+			f.BorderSizePixel = 0
+			f.ZIndex = 15
+			f.Parent = world
+			table.insert(seaFrames, f)
+		end
+	end
+
+	-- fallback night layer (no EditableImage): covers the island and the sea around it
+	local dark = Instance.new("Frame")
+	dark.Name = "Night"
+	dark.AnchorPoint = Vector2.new(0.5, 0.5)
+	dark.Position = UDim2.fromScale(0.5, 0.5)
+	dark.Size = UDim2.fromScale(4, 4)
+	dark.BackgroundColor3 = Color3.fromRGB(14, 18, 52)
+	dark.BackgroundTransparency = 1
+	dark.BorderSizePixel = 0
+	dark.ZIndex = 15
+	dark.Parent = world
+	darkness = dark
+
 	-- start centred on the clan
 	local first = State.ColonistOrder[1]
 	if first then
@@ -666,12 +1319,12 @@ function PixelMapRenderer.init(parent: Instance)
 	end
 	applyCamera()
 
-	paintAll(status)
-	status:Destroy()
+	paintAll()
 
 	State.TilesChanged:Connect(function(indices: { number })
 		for _, index in indices do
 			markDirty(index)
+			propDirty[index] = true
 		end
 	end)
 	State.ColonistsUpdated:Connect(onColonistsUpdated)

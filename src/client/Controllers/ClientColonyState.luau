@@ -30,15 +30,24 @@ State.BuildingAt = {} :: { [number]: Types.TileObjectData }
 State.Ground = {} :: { [number]: { Item: string, Count: number } }
 State.Stockpile = {} :: { [string]: number }
 State.GatheredTotals = {} :: { [string]: number }
-State.UnlockedIdeas = {} :: { [string]: boolean }
+State.Unlocked = {} :: { [string]: boolean } -- building and recipe ids (Research Table)
+State.Research = { Completed = {} } :: Types.ResearchState
+State.CraftQueue = {} :: { Types.CraftEntry }
 State.Colonists = {} :: { [string]: Types.ColonistView }
 State.ColonistOrder = {} :: { string }
 State.SelectedColonist = nil :: string?
+State.Wolves = {} :: { Types.WolfView }
+State.Animals = {} :: { Types.AnimalView }
+State.Day = 1
+State.Clock = 0 -- time of day from the server, 0 (dawn) to 1
+State.ClockAt = 0 -- os.clock() when Clock arrived, for smooth interpolation
 
 State.TilesChanged = Signal.new() -- ({ number }) tile indices to redraw
 State.ColonistsUpdated = Signal.new() -- ()
 State.StockpileChanged = Signal.new() -- ()
-State.IdeasUnlocked = Signal.new() -- ({ string })
+State.UnlocksAdded = Signal.new() -- ({ string }) building/recipe ids that just unlocked
+State.ResearchChanged = Signal.new() -- ()
+State.CraftQueueChanged = Signal.new() -- ()
 State.Notice = Signal.new() -- (string)
 State.SelectionChanged = Signal.new() -- (string?)
 
@@ -87,6 +96,9 @@ end
 
 function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	State.ColonyName = snapshot.ColonyName
+	State.Day = snapshot.Day or 1
+	State.Clock = snapshot.Clock or 0
+	State.ClockAt = os.clock()
 	splitInto(State.Terrain, snapshot.Terrain)
 	splitInto(State.Resources, snapshot.Resources)
 	splitInto(State.Zones, snapshot.Zones)
@@ -101,13 +113,24 @@ function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	end
 	State.Stockpile = snapshot.Stockpile
 	State.GatheredTotals = snapshot.GatheredTotals
-	State.UnlockedIdeas = snapshot.UnlockedIdeas
+	State.Unlocked = snapshot.Unlocked or {}
+	State.Research = snapshot.Research or { Completed = {} }
+	State.CraftQueue = snapshot.CraftQueue or {}
 	State.Colonists = {}
 	applyColonists(snapshot.Colonists)
+	State.Wolves = snapshot.Wolves or {}
+	State.Animals = snapshot.Animals or {}
 	State.Loaded = true
 end
 
 function State.applyDelta(delta: Types.ColonyDelta)
+	if delta.Clock then
+		State.Clock = delta.Clock
+		State.ClockAt = os.clock()
+	end
+	if delta.Day then
+		State.Day = delta.Day
+	end
 	if not State.Loaded then
 		return
 	end
@@ -161,16 +184,30 @@ function State.applyDelta(delta: Types.ColonyDelta)
 		State.GatheredTotals = delta.GatheredTotals or State.GatheredTotals
 		State.StockpileChanged:Fire()
 	end
-	if delta.Ideas then
-		for _, id in delta.Ideas do
-			State.UnlockedIdeas[id] = true
+	if delta.Unlocks then
+		for _, id in delta.Unlocks do
+			State.Unlocked[id] = true
 		end
-		State.IdeasUnlocked:Fire(delta.Ideas)
+		State.UnlocksAdded:Fire(delta.Unlocks)
+	end
+	if delta.Research then
+		State.Research = delta.Research
+		State.ResearchChanged:Fire()
+	end
+	if delta.CraftQueue then
+		State.CraftQueue = delta.CraftQueue
+		State.CraftQueueChanged:Fire()
 	end
 	if delta.Notices then
 		for _, text in delta.Notices do
 			State.Notice:Fire(text)
 		end
+	end
+	if delta.Wolves then
+		State.Wolves = delta.Wolves
+	end
+	if delta.Animals then
+		State.Animals = delta.Animals
 	end
 	if delta.Colonists then
 		applyColonists(delta.Colonists)

@@ -83,7 +83,7 @@ local function stopLocal()
 	possessedId = nil
 	PixelMapRenderer.PanKeysEnabled = true
 	PixelMapRenderer.setFollow(nil)
-	ZoneAndBuildController.Enabled = true
+	ZoneAndBuildController.PlayMode = false
 	hint.Visible = false
 	touchPad.Visible = false
 end
@@ -108,8 +108,8 @@ function PossessionController.possess(id: string?)
 	PixelMapRenderer.setFollow(function()
 		return posX, posY
 	end)
-	ZoneAndBuildController.Enabled = false
-	ZoneAndBuildController.setTool("Select")
+	-- the toolbar stays usable: the player can keep managing the clan while playing
+	ZoneAndBuildController.PlayMode = true
 	State.select(id)
 	hint.Visible = true
 	touchPad.Visible = UserInputService.TouchEnabled
@@ -202,7 +202,7 @@ local function update(dt: number)
 		Net.event("PossessMove"):FireServer(posX, posY)
 	end
 
-	local status = if working then view.Activity .. "..." else "WASD move  -  E gather / pick up  -  Q stop"
+	local status = if working then view.Activity .. "..." else "WASD move  -  E gather / drink / fight  -  Q stop"
 	local carry = if view.CarryItem and ItemsConfig.Items[view.CarryItem]
 		then string.format("  -  Carrying %d %s (walk onto a stockpile)", view.CarryCount, ItemsConfig.Items[view.CarryItem].DisplayName)
 		else ""

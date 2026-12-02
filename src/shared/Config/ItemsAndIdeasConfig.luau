@@ -1,6 +1,6 @@
 --!strict
--- Raw materials, crafted goods, resource nodes on the island, and the "Idea" unlocks
--- that turn gathering milestones into new buildings and recipes.
+-- Raw materials, crafted goods and gear, and the resource nodes on the island.
+-- Unlocks now come from the Research Table (ResearchConfig, RecipesConfig).
 
 export type ItemDef = {
 	DisplayName: string,
@@ -10,6 +10,11 @@ export type ItemDef = {
 	Icon: string?, -- name of the user's icon art (art/icons/<Icon>.png)
 	Slot: string?, -- equipment slot for gear: Head | Body | Tool | Weapon | Accessory
 	Order: number,
+	-- gear stats (docs/superpowers/specs/2026-12-02-research-crafting-design.md)
+	WorkBonus: { [string]: number }?, -- zone kind (Chop | Mine | Forage) -> work speed multiplier
+	Damage: number?, -- Play-mode swing damage (must beat the bare-hand Possession.WolfDamage)
+	Reach: number?, -- tiles; bare hands and melee default to 1.8
+	Cooldown: number?, -- seconds between swings; default Possession.InteractSeconds
 }
 
 export type ResourceNodeDef = {
@@ -21,14 +26,6 @@ export type ResourceNodeDef = {
 	Yield: number,
 	WorkSeconds: number, -- at work speed 1.0
 	Walkable: boolean,
-}
-
-export type IdeaDef = {
-	DisplayName: string,
-	Description: string,
-	Requirements: { [string]: number }, -- lifetime gathered totals
-	Unlocks: { string }, -- building ids
-	Order: number,
 }
 
 local Config = {}
@@ -55,16 +52,16 @@ Config.Items = {
 	CookedMeat = { DisplayName = "Cooked Meat", Tier = "Refined", Color = Color3.fromRGB(150, 80, 50), FoodValue = 45, Icon = "cooked_meat", Order = 25 },
 	Bread = { DisplayName = "Bread", Tier = "Refined", Color = Color3.fromRGB(214, 160, 80), FoodValue = 35, Icon = "bread", Order = 26 },
 	-- Gear (crafted later; equipment slots from PRD 3.1a)
-	Axe = { DisplayName = "Axe", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "axe", Slot = "Tool", Order = 40 },
-	Pickaxe = { DisplayName = "Pickaxe", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "pickaxe", Slot = "Tool", Order = 41 },
+	Axe = { DisplayName = "Axe", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "axe", Slot = "Tool", WorkBonus = { Chop = 1.25 }, Order = 40 },
+	Pickaxe = { DisplayName = "Pickaxe", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "pickaxe", Slot = "Tool", WorkBonus = { Mine = 1.25 }, Order = 41 },
 	Hoe = { DisplayName = "Hoe", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "hoe", Slot = "Tool", Order = 42 },
 	WateringCan = { DisplayName = "Watering Can", Tier = "Gear", Color = Color3.fromRGB(150, 160, 170), Icon = "watering_can", Slot = "Tool", Order = 43 },
 	FishingRod = { DisplayName = "Fishing Rod", Tier = "Gear", Color = Color3.fromRGB(150, 110, 70), Icon = "fishing_rod", Slot = "Tool", Order = 44 },
-	Sickle = { DisplayName = "Sickle", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "sickle", Slot = "Tool", Order = 45 },
-	WoodenSword = { DisplayName = "Wooden Sword", Tier = "Gear", Color = Color3.fromRGB(170, 120, 70), Icon = "wooden_sword", Slot = "Weapon", Order = 46 },
-	StoneSword = { DisplayName = "Stone Sword", Tier = "Gear", Color = Color3.fromRGB(140, 140, 140), Icon = "stone_sword", Slot = "Weapon", Order = 47 },
-	Spear = { DisplayName = "Spear", Tier = "Gear", Color = Color3.fromRGB(150, 120, 80), Icon = "spear", Slot = "Weapon", Order = 48 },
-	Bow = { DisplayName = "Bow", Tier = "Gear", Color = Color3.fromRGB(150, 100, 60), Icon = "bow", Slot = "Weapon", Order = 49 },
+	Sickle = { DisplayName = "Sickle", Tier = "Gear", Color = Color3.fromRGB(150, 150, 160), Icon = "sickle", Slot = "Tool", WorkBonus = { Forage = 1.25 }, Order = 45 },
+	WoodenSword = { DisplayName = "Wooden Sword", Tier = "Gear", Color = Color3.fromRGB(170, 120, 70), Icon = "wooden_sword", Slot = "Weapon", Damage = 30, Order = 46 },
+	StoneSword = { DisplayName = "Stone Sword", Tier = "Gear", Color = Color3.fromRGB(140, 140, 140), Icon = "stone_sword", Slot = "Weapon", Damage = 45, Order = 47 },
+	Spear = { DisplayName = "Spear", Tier = "Gear", Color = Color3.fromRGB(150, 120, 80), Icon = "spear", Slot = "Weapon", Damage = 35, Reach = 2.6, Order = 48 },
+	Bow = { DisplayName = "Bow", Tier = "Gear", Color = Color3.fromRGB(150, 100, 60), Icon = "bow", Slot = "Weapon", Damage = 30, Reach = 6, Cooldown = 1.2, Order = 49 },
 	LeatherArmor = { DisplayName = "Leather Armor", Tier = "Gear", Color = Color3.fromRGB(140, 90, 60), Icon = "leather_armor", Slot = "Body", Order = 50 },
 	Backpack = { DisplayName = "Backpack", Tier = "Gear", Color = Color3.fromRGB(150, 110, 60), Icon = "backpack", Slot = "Accessory", Order = 51 },
 	Waterskin = { DisplayName = "Waterskin", Tier = "Gear", Color = Color3.fromRGB(150, 90, 50), Icon = "waterskin", Slot = "Accessory", Order = 52 },
@@ -85,65 +82,6 @@ Config.ResourceNodes = {
 	r = { Code = "r", DisplayName = "Reeds", Zone = "Forage", Verb = "Cutting", Item = "Reeds", Yield = 2, WorkSeconds = 2, Walkable = true },
 	u = { Code = "u", DisplayName = "Thicket", Zone = "Chop", Verb = "Clearing", Item = "Wood", Yield = 1, WorkSeconds = 2, Walkable = false },
 } :: { [string]: ResourceNodeDef }
-
-Config.Ideas = {
-	SurvivalBasics = {
-		DisplayName = "Survival Basics",
-		Description = "Every clan knows how to sleep warm and build a fence.",
-		Requirements = {},
-		Unlocks = { "Bed", "WoodWall" },
-		Order = 1,
-	},
-	Woodworking = {
-		DisplayName = "Woodworking",
-		Description = "Enough timber to think about proper tools.",
-		Requirements = { Wood = 15 },
-		Unlocks = { "Workbench" },
-		Order = 2,
-	},
-	Hearthcraft = {
-		DisplayName = "Hearthcraft",
-		Description = "Stone and wood together make a fire that lasts the night.",
-		Requirements = { Stone = 20, Wood = 10 },
-		Unlocks = { "StoneHearth" },
-		Order = 3,
-	},
-	Masonry = {
-		DisplayName = "Masonry",
-		Description = "Stack stone high enough and it becomes a wall.",
-		Requirements = { Stone = 30 },
-		Unlocks = { "StoneWall" },
-		Order = 4,
-	},
-	FoodPreservation = {
-		DisplayName = "Food Preservation",
-		Description = "Dry the harvest so winter doesn't win.",
-		Requirements = { Berries = 20, Reeds = 10 },
-		Unlocks = { "DryingRack" },
-		Order = 5,
-	},
-	Pottery = {
-		DisplayName = "Pottery & Kilns",
-		Description = "Clay hardens in fire. A kiln could melt ore too.",
-		Requirements = { Clay = 12, Stone = 15 },
-		Unlocks = { "Kiln" },
-		Order = 6,
-	},
-	ArcaneInsight = {
-		DisplayName = "Arcane Insight",
-		Description = "The crystals hum. Someone should listen.",
-		Requirements = { ManaCrystal = 15 },
-		Unlocks = { "ArcaneAltar" },
-		Order = 7,
-	},
-	Bartering = {
-		DisplayName = "Bartering",
-		Description = "A surplus is only useful if someone else wants it.",
-		Requirements = { Wood = 60, Stone = 40, Berries = 30 },
-		Unlocks = { "TradePost" },
-		Order = 8,
-	},
-} :: { [string]: IdeaDef }
 
 function Config.foodItems(): { string }
 	local list = {}

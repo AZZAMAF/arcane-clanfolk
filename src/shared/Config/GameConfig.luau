@@ -13,7 +13,7 @@ GameConfig.StartingColonists = 5 -- the founders (never betray, PRD 3.1c)
 GameConfig.FounderOutfits = { "Lumberjack", "Miner", "Farmer", "Lumberjack", "Farmer" }
 GameConfig.AutosaveSeconds = 120
 GameConfig.MaxBuildings = 400
-GameConfig.SaveVersion = 2
+GameConfig.SaveVersion = 3 -- 3: Research Table replaced Ideas (DataService migrates)
 
 GameConfig.Needs = {
 	HungerDecayPerSecond = 100 / 420, -- full -> empty in 7 minutes
@@ -26,6 +26,77 @@ GameConfig.Needs = {
 	SleepRecoverBed = 100 / 45,
 	SleepRecoverGround = 100 / 80,
 	EatSeconds = 1.5,
+	ThirstDecayPerSecond = 100 / 360, -- full -> empty in 6 minutes
+	ThirstThreshold = 30, -- below this the colonist goes to drink
+	ThirstCritical = 10, -- below this current work is interrupted
+	DrinkSeconds = 2,
+	-- Health: lost to wolf bites, regained slowly. At 0 a villager is downed (not dead):
+	-- they lie still until Health is back to DownedRecoverTo.
+	HealthRegenPerSecond = 100 / 240,
+	HealthRegenDownedPerSecond = 100 / 90,
+	DownedRecoverTo = 35,
+}
+
+-- Night wolves (docs/REVISIONS.md #3). They come in at dusk from the shore, hunt villagers
+-- who are away from a fire, and run back off at dawn.
+GameConfig.Wolves = {
+	BaseCount = 3,
+	ExtraCount = 5, -- added when the clan has more than BigClanSize villagers
+	BigClanSize = 10,
+	Speed = 3.6, -- tiles per second (villagers walk 3.2)
+	SpawnMinDistance = 26, -- tiles from the campfire
+	-- Tiles (manhattan) around a lit fire that wolves won't step into or hunt in. Kept small
+	-- so only villagers sitting right at the fire are safe; the starter tents (3-4 tiles out)
+	-- are not, so sleepers can be bitten (docs/REVISIONS.md #7).
+	FireFearRadius = 2,
+	BiteRange = 1.1,
+	BiteDamage = 12,
+	BiteCooldown = 1.6,
+	RepathSeconds = 1,
+	Health = 60,
+	ThreatRadius = 6, -- villagers within this many tiles of a wolf run to the fire
+	FleeAfterHurt = 3, -- seconds a hit wolf backs off
+}
+
+-- Wild animals (docs/REVISIONS.md #13). They roam grass at least MinCampDistance tiles from
+-- the campfire, run from villagers and wolves inside FearRadius, and drop Meat raw meat
+-- when hunted in Play mode (bare-hand swing does Possession.WolfDamage). Speeds are tiles
+-- per second (villagers walk 3.2). Herds refill one animal per kind every RespawnSeconds.
+GameConfig.Animals = {
+	MinCampDistance = 12,
+	FleeDistance = 10, -- tiles a scared animal tries to put between itself and the threat
+	RespawnSeconds = 90,
+	Kinds = {
+		cow = { DisplayName = "cow", Count = 4, Health = 75, Meat = 6, WalkSpeed = 1.2, RunSpeed = 3.0, FearRadius = 3, PanicSeconds = 3, RestChance = 0.2, AlertFirst = false },
+		sheep = { DisplayName = "sheep", Count = 5, Health = 40, Meat = 3, WalkSpeed = 1.3, RunSpeed = 3.3, FearRadius = 4, PanicSeconds = 3, RestChance = 0, AlertFirst = false },
+		deer = { DisplayName = "deer", Count = 4, Health = 45, Meat = 4, WalkSpeed = 1.6, RunSpeed = 4.4, FearRadius = 7, PanicSeconds = 4, RestChance = 0, AlertFirst = true },
+	} :: { [string]: { DisplayName: string, Count: number, Health: number, Meat: number, WalkSpeed: number, RunSpeed: number, FearRadius: number, PanicSeconds: number, RestChance: number, AlertFirst: boolean } },
+}
+
+-- Day & night (MVP survival loop). Clock runs 0 -> 1 per day: 0 is dawn, night starts at
+-- NightStart and lasts to the end of the day.
+GameConfig.DayNight = {
+	DayLength = 300, -- real seconds per in-game day (night is the last 35%: ~105 s)
+	NightStart = 0.65,
+	StartClock = 0.05, -- new colonies start just after dawn
+	WarmthNightDecay = 100 / 140, -- warmth lost per second outside at night
+	WarmthDayRecover = 100 / 90, -- warmth regained per second in daylight
+	WarmthFireRecover = 100 / 10, -- warmth regained per second next to a heat source
+	WarmthShelterRecover = 100 / 60, -- warmth regained per second sleeping in a tent or bed
+	HeatRadius = 3, -- tiles (manhattan) around a heat source that count as "by the fire"
+	NightSleepBelow = 70, -- at night villagers turn in once Sleep is below this
+	SeekWarmthAtNight = 45, -- at night villagers go to the fire below this warmth
+	HeatSources = { Campfire = true, StoneHearth = true } :: { [string]: boolean },
+}
+
+-- Starter work: when almost nothing is marked, the camp marks the nearest trees, bushes
+-- and rocks itself so a new clan gets going without the player knowing the tools yet.
+GameConfig.AutoZones = {
+	Enabled = true,
+	CheckSeconds = 15,
+	RefillBelow = 2, -- only refill a kind when fewer than this many of its nodes are marked
+	Targets = { Chop = 6, Forage = 4, Mine = 3 } :: { [string]: number },
+	Radius = 18, -- tiles from the campfire
 }
 
 -- Columns of the Job Priority Matrix, left to right. When two jobs share the same
@@ -67,6 +138,7 @@ GameConfig.Possession = {
 	SendRate = 10, -- client position updates per second
 	SpeedTolerance = 1.35, -- server accepts up to this multiple of the normal speed
 	InteractSeconds = 0.6, -- E press cooldown
+	WolfDamage = 25, -- an E swing at a wolf next to you
 }
 
 return GameConfig

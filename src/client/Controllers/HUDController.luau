@@ -1,7 +1,7 @@
 --!strict
 -- HUD laid out after the user's UI mockup: top bar (clan name + key resource counters
--- with the user's icons), bottom hotbar of stockpiled items, "New Idea" cards in the
--- top-right corner, and the Ideas panel. Season/day and temperature join the top bar
+-- with the user's icons), bottom hotbar of stockpiled items, toasts in the
+-- top-right corner, and the Research (I) and Craft (C) panels. Season/day and temperature join the top bar
 -- when seasons arrive (Milestone 3).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,11 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ConfigFolder = Shared:WaitForChild("Config")
 local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
+local GameConfig = require(ConfigFolder:WaitForChild("GameConfig"))
 local BuildingsConfig = require(ConfigFolder:WaitForChild("BuildingsConfig"))
+local ResearchConfig = require(ConfigFolder:WaitForChild("ResearchConfig"))
+local RecipesConfig = require(ConfigFolder:WaitForChild("RecipesConfig"))
+local Net = require(Shared:WaitForChild("Net"))
 
 local State = require(script.Parent.ClientColonyState)
 local UITheme = require(script.Parent.UITheme)
@@ -21,8 +25,10 @@ local ColonistUIController = require(script.Parent.ColonistUIController)
 local HUDController = {}
 
 local hotbar: Frame
-local ideasPanel: Frame
+local ideasPanel: Frame -- the Research panel (key I)
 local ideasList: ScrollingFrame
+local craftPanel: Frame -- the Craft panel (key C)
+local craftList: ScrollingFrame
 local toastHolder: Frame
 
 -- Counters always shown in the top bar, in this order (mockup: wood, stone, clay,
@@ -105,6 +111,36 @@ local function refreshResources()
 	end
 end
 
+local function nameOf(id: string): string
+	local b = BuildingsConfig[id]
+	if b then
+		return b.DisplayName
+	end
+	local item = ItemsConfig.Items[id]
+	return if item then item.DisplayName else id
+end
+
+local function costLine(cost: { [string]: number }): string
+	local parts = {}
+	for item, n in cost do
+		table.insert(parts, string.format("%d %s", n, nameOf(item)))
+	end
+	table.sort(parts)
+	return table.concat(parts, ", ")
+end
+
+local function smallButton(text: string, parent: Instance, x: UDim, width: number, onClick: () -> ()): TextButton
+	local b = UITheme.button(text, parent)
+	b.AnchorPoint = Vector2.new(1, 0)
+	b.Position = UDim2.new(x, UDim.new(0, 0))
+	b.Size = UDim2.fromOffset(width, 24)
+	b.TextSize = 13
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+
+-- Research panel: every topic, its state, cost, mission and table work
+-- (docs/superpowers/specs/2026-12-02-research-crafting-design.md).
 local function refreshIdeas()
 	if not ideasPanel.Visible then
 		return
@@ -115,45 +151,149 @@ local function refreshIdeas()
 		end
 	end
 	local ids = {}
-	for id in ItemsConfig.Ideas do
+	for id in ResearchConfig.Topics do
 		table.insert(ids, id)
 	end
 	table.sort(ids, function(a, b)
-		return ItemsConfig.Ideas[a].Order < ItemsConfig.Ideas[b].Order
+		return ResearchConfig.Topics[a].Order < ResearchConfig.Topics[b].Order
 	end)
+	local research = State.Research
+	local active = research.Active
 	for i, id in ids do
-		local idea = ItemsConfig.Ideas[id]
-		local unlocked = State.UnlockedIdeas[id] == true
+		local topic = ResearchConfig.Topics[id]
+		local done = research.Completed[id] == true
+		local isActive = active ~= nil and active.Id == id
+		local locked = false
+		local missing = {}
+		for _, need in topic.Requires do
+			if not research.Completed[need] then
+				locked = true
+				table.insert(missing, ResearchConfig.Topics[need].DisplayName)
+			end
+		end
 		local card = Instance.new("Frame")
 		card.LayoutOrder = i
-		card.Size = UDim2.new(1, -8, 0, 74)
-		card.BackgroundColor3 = if unlocked then Color3.fromRGB(214, 232, 176) else UITheme.ParchmentDark
+		card.Size = UDim2.new(1, -8, 0, 96)
+		card.BackgroundColor3 = if done then Color3.fromRGB(214, 232, 176)
+			elseif isActive then Color3.fromRGB(240, 220, 160)
+			else UITheme.ParchmentDark
 		card.BorderSizePixel = 0
 		card.Parent = ideasList
 		UITheme.corner(card, 5)
 		UITheme.padding(card, 6)
-		local title = UITheme.label((if unlocked then "* " else "") .. idea.DisplayName, 18, card)
-		title.Size = UDim2.new(1, 0, 0, 20)
+		local title = UITheme.label((if done then "* " else "") .. topic.DisplayName, 18, card)
+		title.Size = UDim2.new(1, -90, 0, 20)
 		local unlockNames = {}
-		for _, b in idea.Unlocks do
-			local def = BuildingsConfig[b]
-			table.insert(unlockNames, if def then def.DisplayName else b)
+		for _, u in topic.Unlocks do
+			table.insert(unlockNames, nameOf(u))
 		end
-		local desc = UITheme.label(idea.Description .. "  Unlocks: " .. table.concat(unlockNames, ", "), 13, card)
+		local desc = UITheme.label(topic.Description .. "  Unlocks: " .. table.concat(unlockNames, ", "), 13, card)
 		desc.Position = UDim2.fromOffset(0, 22)
 		desc.Size = UDim2.new(1, 0, 0, 28)
 		desc.TextWrapped = true
 		desc.TextColor3 = UITheme.InkSoft
-		local reqs = {}
-		for item, need in idea.Requirements do
-			local have = math.min(State.GatheredTotals[item] or 0, need)
-			local def = ItemsConfig.Items[item]
-			table.insert(reqs, string.format("%s %d/%d", if def then def.DisplayName else item, have, need))
+		local line: string
+		if done then
+			line = "Researched"
+		elseif isActive and active then
+			line = string.format("%s: %d/%d   Table work: %d/%ds", topic.Mission.Text, active.Mission, topic.Mission.Count,
+				math.floor(active.Work), topic.WorkSeconds)
+		elseif locked then
+			line = "Needs: " .. table.concat(missing, ", ")
+		else
+			line = "Cost: " .. costLine(topic.Cost) .. "\nMission: " .. topic.Mission.Text
 		end
-		table.sort(reqs)
-		local progress = UITheme.label(if unlocked then "Unlocked" elseif #reqs == 0 then "Known" else "Gather: " .. table.concat(reqs, "   "), 13, card)
-		progress.Position = UDim2.fromOffset(0, 50)
-		progress.TextColor3 = if unlocked then UITheme.Good else UITheme.Ink
+		local status = UITheme.label(line, 13, card)
+		status.Position = UDim2.fromOffset(0, 52)
+		status.Size = UDim2.new(1, 0, 0, 32)
+		status.TextWrapped = true
+		status.TextColor3 = if done then UITheme.Good else UITheme.Ink
+		if isActive then
+			smallButton("Cancel", card, UDim.new(1, 0), 80, function()
+				Net.event("CancelResearch"):FireServer()
+			end)
+		elseif not done and not locked and active == nil then
+			smallButton("Start", card, UDim.new(1, 0), 80, function()
+				Net.event("StartResearch"):FireServer(id)
+			end)
+		end
+	end
+end
+
+-- Craft panel: unlocked Workbench recipes and the queue.
+local function refreshCraft()
+	if not craftPanel.Visible then
+		return
+	end
+	for _, child in craftList:GetChildren() do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	local order = 0
+	local function row(height: number): Frame
+		order += 1
+		local f = Instance.new("Frame")
+		f.LayoutOrder = order
+		f.Size = UDim2.new(1, -8, 0, height)
+		f.BackgroundColor3 = UITheme.ParchmentDark
+		f.BorderSizePixel = 0
+		f.Parent = craftList
+		UITheme.corner(f, 5)
+		UITheme.padding(f, 6)
+		return f
+	end
+	local queueTitle = row(24)
+	queueTitle.BackgroundTransparency = 1
+	UITheme.label(if #State.CraftQueue == 0 then "Queue: empty" else "Queue", 15, queueTitle)
+	for i, entry in State.CraftQueue do
+		local f = row(36)
+		local l = UITheme.label(string.format("%d x %s", entry.Count, nameOf(entry.Recipe)), 15, f)
+		l.Size = UDim2.new(1, -40, 1, 0)
+		smallButton("X", f, UDim.new(1, 0), 30, function()
+			Net.event("CancelCraft"):FireServer(i)
+		end)
+	end
+	local recipesTitle = row(24)
+	recipesTitle.BackgroundTransparency = 1
+	UITheme.label("Recipes (a villager with Craft priority makes them at a Workbench)", 13, recipesTitle).TextWrapped = true
+	local ids = {}
+	for id in RecipesConfig.Recipes do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		return RecipesConfig.Recipes[a].Order < RecipesConfig.Recipes[b].Order
+	end)
+	for _, id in ids do
+		local recipe = RecipesConfig.Recipes[id]
+		local unlocked = State.Unlocked[id] == true
+		local f = row(48)
+		local def = ItemsConfig.Items[id]
+		local stat = ""
+		if def then
+			if def.Damage then
+				stat = string.format("  (damage %d%s)", def.Damage, if def.Reach then string.format(", reach %.1f", def.Reach) else "")
+			elseif def.WorkBonus then
+				for zone, mult in def.WorkBonus do
+					stat = string.format("  (%s +%d%%)", zone, math.floor((mult - 1) * 100 + 0.5))
+				end
+			end
+		end
+		local topicId = ResearchConfig.topicFor(id)
+		local text = nameOf(id) .. stat .. "\n" .. (if unlocked then costLine(recipe.Cost)
+			else "Needs research: " .. (if topicId then ResearchConfig.Topics[topicId].DisplayName else "?"))
+		local l = UITheme.label(text, 13, f)
+		l.Size = UDim2.new(1, -100, 1, 0)
+		l.TextWrapped = true
+		l.TextColor3 = if unlocked then UITheme.Ink else UITheme.InkSoft
+		if unlocked then
+			smallButton("+5", f, UDim.new(1, 0), 40, function()
+				Net.event("QueueCraft"):FireServer(id, 5)
+			end)
+			smallButton("+1", f, UDim.new(1, -44), 40, function()
+				Net.event("QueueCraft"):FireServer(id, 1)
+			end)
+		end
 	end
 end
 
@@ -186,6 +326,11 @@ local function toggleIdeas(force: boolean?)
 	refreshIdeas()
 end
 
+local function toggleCraft(force: boolean?)
+	craftPanel.Visible = if force ~= nil then force else not craftPanel.Visible
+	refreshCraft()
+end
+
 function HUDController.init(parent: Instance)
 	local gui = UITheme.screenGui("HUD", 6)
 	gui.Parent = parent
@@ -212,11 +357,29 @@ function HUDController.init(parent: Instance)
 		return inner
 	end
 	local nameChip = chip(1, 230)
-	local name = UITheme.label(State.ColonyName, 12, nameChip, UITheme.Font)
-	name.Position = UDim2.fromOffset(8, 0)
-	name.Size = UDim2.new(1, -16, 1, 0)
-	name.TextColor3 = UITheme.Parchment
+	local name = UITheme.label(State.ColonyName, 10, nameChip, UITheme.Font)
+	name.Position = UDim2.fromOffset(8, 4)
+	name.Size = UDim2.new(1, -16, 0.5, -2)
+	name.TextColor3 = UITheme.ParchmentDark
 	name.TextTruncate = Enum.TextTruncate.AtEnd
+	-- day counter + time of day; turns blue at night
+	local dayLabel = UITheme.label("Day 1 - Morning", 12, nameChip, UITheme.Font)
+	dayLabel.Position = UDim2.new(0, 8, 0.5, 0)
+	dayLabel.Size = UDim2.new(1, -16, 0.5, -4)
+	dayLabel.TextColor3 = UITheme.Accent
+	task.spawn(function()
+		local dn = GameConfig.DayNight
+		while dayLabel.Parent do
+			local t = (State.Clock + (os.clock() - State.ClockAt) / dn.DayLength) % 1
+			local part = if t >= dn.NightStart then "Night"
+				elseif t >= dn.NightStart - 0.1 then "Evening"
+				elseif t >= 0.35 then "Afternoon"
+				else "Morning"
+			dayLabel.Text = "Day " .. tostring(State.Day) .. " - " .. part
+			dayLabel.TextColor3 = if part == "Night" then Color3.fromRGB(150, 170, 255) else UITheme.Accent
+			task.wait(1)
+		end
+	end)
 
 	local counters = chip(2, 86 * #TOP_COUNTERS)
 	local counterLayout = Instance.new("UIListLayout")
@@ -242,15 +405,24 @@ function HUDController.init(parent: Instance)
 	end
 
 	local buttons = chip(3, 220)
-	local ideasButton = UITheme.button("Ideas (I)", buttons)
+	local ideasButton = UITheme.button("Research (I)", buttons)
 	ideasButton.Position = UDim2.fromOffset(2, 2)
-	ideasButton.Size = UDim2.new(0.5, -4, 1, -4)
+	ideasButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	ideasButton.TextSize = 13
 	ideasButton.MouseButton1Click:Connect(function()
 		toggleIdeas()
 	end)
+	local craftButton = UITheme.button("Craft (C)", buttons)
+	craftButton.Position = UDim2.new(1 / 3, 2, 0, 2)
+	craftButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	craftButton.TextSize = 13
+	craftButton.MouseButton1Click:Connect(function()
+		toggleCraft()
+	end)
 	local clanButton = UITheme.button("Clan (P)", buttons)
-	clanButton.Position = UDim2.new(0.5, 2, 0, 2)
-	clanButton.Size = UDim2.new(0.5, -4, 1, -4)
+	clanButton.Position = UDim2.new(2 / 3, 2, 0, 2)
+	clanButton.Size = UDim2.new(1 / 3, -4, 1, -4)
+	clanButton.TextSize = 13
 	clanButton.MouseButton1Click:Connect(function()
 		ColonistUIController.toggle()
 	end)
@@ -294,14 +466,14 @@ function HUDController.init(parent: Instance)
 	end
 
 	-- ideas panel
-	local panel, panelInner = UITheme.panel("Ideas", gui)
+	local panel, panelInner = UITheme.panel("Research", gui)
 	panel.Position = UDim2.fromOffset(92, 66)
 	panel.Size = UDim2.fromOffset(380, 460)
 	panel.Visible = false
 	ideasPanel = panel
-	local title = UITheme.label("Ideas", 14, panelInner, UITheme.Font)
+	local title = UITheme.label("Research", 14, panelInner, UITheme.Font)
 	title.Position = UDim2.fromOffset(10, 8)
-	local hint = UITheme.label("Gather new materials to have new Ideas.", 13, panelInner)
+	local hint = UITheme.label("One topic at a time: pay, do the mission, work at a Research Table.", 13, panelInner)
 	hint.Position = UDim2.fromOffset(10, 28)
 	hint.TextColor3 = UITheme.InkSoft
 	local list = Instance.new("ScrollingFrame")
@@ -318,6 +490,32 @@ function HUDController.init(parent: Instance)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = list
 	ideasList = list
+
+	-- craft panel (same look, to the right of the research panel)
+	local cPanel, cInner = UITheme.panel("Craft", gui)
+	cPanel.Position = UDim2.fromOffset(482, 66)
+	cPanel.Size = UDim2.fromOffset(380, 460)
+	cPanel.Visible = false
+	craftPanel = cPanel
+	local cTitle = UITheme.label("Workbench", 14, cInner, UITheme.Font)
+	cTitle.Position = UDim2.fromOffset(10, 8)
+	local cHint = UITheme.label("Queue gear; build a Workbench first.", 13, cInner)
+	cHint.Position = UDim2.fromOffset(10, 28)
+	cHint.TextColor3 = UITheme.InkSoft
+	local cList = Instance.new("ScrollingFrame")
+	cList.BackgroundTransparency = 1
+	cList.BorderSizePixel = 0
+	cList.Position = UDim2.fromOffset(6, 50)
+	cList.Size = UDim2.new(1, -12, 1, -56)
+	cList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	cList.CanvasSize = UDim2.new()
+	cList.ScrollBarThickness = 6
+	cList.Parent = cInner
+	local cLayout = Instance.new("UIListLayout")
+	cLayout.Padding = UDim.new(0, 6)
+	cLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	cLayout.Parent = cList
+	craftList = cList
 
 	-- toasts
 	local holder = Instance.new("Frame")
@@ -337,28 +535,31 @@ function HUDController.init(parent: Instance)
 	State.StockpileChanged:Connect(function()
 		refreshResources()
 		refreshIdeas()
+		refreshCraft()
 	end)
-	State.IdeasUnlocked:Connect(function(ids: { string })
+	State.UnlocksAdded:Connect(function(ids: { string })
+		local names = {}
 		for _, id in ids do
-			local idea = ItemsConfig.Ideas[id]
-			if idea then
-				local names = {}
-				for _, b in idea.Unlocks do
-					local def = BuildingsConfig[b]
-					table.insert(names, if def then def.DisplayName else b)
-				end
-				HUDController.toast("New Idea: " .. idea.DisplayName .. "\nUnlocked " .. table.concat(names, ", "), true)
-			end
+			table.insert(names, nameOf(id))
 		end
+		HUDController.toast("Unlocked: " .. table.concat(names, ", "), true)
 		refreshIdeas()
+		refreshCraft()
 	end)
+	State.ResearchChanged:Connect(refreshIdeas)
+	State.CraftQueueChanged:Connect(refreshCraft)
 	State.Notice:Connect(function(text: string)
 		HUDController.toast(text, false)
 	end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if not processed and input.KeyCode == Enum.KeyCode.I then
+		if processed then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.I then
 			toggleIdeas()
+		elseif input.KeyCode == Enum.KeyCode.C then
+			toggleCraft()
 		end
 	end)
 

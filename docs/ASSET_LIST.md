@@ -1,0 +1,153 @@
+# Daftar Aset Arcane Clanfolk (1-100)
+
+Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
+menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
+mengolah gambar**. Jadi file harus langsung siap pakai:
+
+- **PNG transparan asli.** Bukan kotak-kotak abu-abu yang tergambar, bukan warna latar.
+- **Ukuran persis ukuran game, 1 pixel = 1 pixel art.** Jangan diperbesar (bukan 4× atau
+  dari gambar Gemini resolusi tinggi). Ukuran per aset ada di daftar di bawah.
+- **Animasi = satu strip horizontal.** Semua frame sama lebar dan tinggi, berjejer dari kiri
+  ke kanan tanpa jarak. Sebutkan jeda antar frame (ms), atau pakai default 120 ms.
+- **Satu aset per file.** Nama file huruf kecil pakai garis bawah, misalnya `cow_walk.png`.
+- Cahaya dari **kiri atas**. Tampak **atas-depan** (seperti mockup map kamu).
+- Hewan dan serigala menghadap **kanan** (game membalik sendiri untuk arah kiri).
+- Taruh file di folder `~/Games/arcane-clanfolk/art/incoming/`, lalu bilang ke Claude.
+
+Yang sudah jadi (tidak perlu dibuat lagi): props pohon/semak/batu, serigala (diam, jalan,
+lari, terjang), sapi, domba, rusa, 8 material, 9 bedroll, alat-alat dasar, 14 karakter jadi.
+
+## A. Villager berlapis (wajib satu kanvas 32×48, posisi kaki sama persis)
+
+Semua lapisan di kelompok ini digambar di **kanvas 32×48 yang sama**, kaki di baris bawah
+yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
+
+1. Badan cowok, kulit terang (tanpa rambut, pakai celana dalam)
+2. Badan cowok, kulit sawo matang
+3. Badan cowok, kulit cokelat
+4. Badan cowok, kulit gelap
+5. Badan cewek, kulit terang
+6. Badan cewek, kulit sawo matang
+7. Badan cewek, kulit cokelat
+8. Badan cewek, kulit gelap
+9. Rambut pendek berantakan (bagian depan dan belakang dipisah jadi 2 file)
+10. Rambut pendek rapi (depan + belakang)
+11. Rambut cepak (depan + belakang)
+12. Rambut ikat kuda (depan + belakang)
+13. Rambut panjang lurus (depan + belakang)
+14. Rambut kepang (depan + belakang)
+15. Rambut cepol (depan + belakang)
+16. Rambut keriting (depan + belakang)
+17. Baju dasar villager cowok (tunik polos, tanpa kepala)
+18. Baju dasar villager cewek
+19. Baju penebang (lumberjack)
+20. Baju penambang
+21. Baju petani (overall)
+22. Baju koki
+23. Jubah Pyromancer
+24. Jubah Cryomancer
+25. Jubah Biomancer
+26. Jubah Geomancer
+27. Jubah Alkemis
+28. Baju penjaga (Guard), armor kulit
+29. Topi jerami
+30. Helm tambang (dengan lampu)
+31. Topi koki
+32. Tudung Pyromancer
+33. Tudung Cryomancer
+34. Tudung Biomancer
+35. Badan cowok, animasi jalan 4 frame (kanvas sama, menghadap kanan)
+36. Badan cewek, animasi jalan 4 frame
+37. Badan cowok, animasi kerja/ayun 3 frame (dipakai untuk menebang, menambang, memukul)
+38. Badan cewek, animasi kerja/ayun 3 frame
+
+## B. Alat di tangan (sekitar 10-24 px, gagang di kiri bawah)
+
+39. Kapak kayu (versi awal sebelum riset)
+40. Kapak batu
+41. Beliung (pickaxe) batu
+42. Sabit (bilah abu-abu jelas, jangan mirip background)
+43. Cangkul
+44. Tombak
+45. Busur
+46. Tongkat Geomancer
+47. Pancingan
+48. Wajan / spatula koki
+
+## C. Tanah dan medan (tile 32×32, bisa disambung tanpa garis)
+
+49. Rumput, 3 variasi
+50. Rumput kering, 2 variasi
+51. Tanah jalan setapak, set sambungan (lurus, belok, ujung, persimpangan)
+52. Pasir pantai, 2 variasi
+53. Air laut, 4 frame animasi
+54. Air sungai, 4 frame animasi
+55. Tepi air (rumput ke air dan pasir ke air), set sambungan
+56. Tebing batu bagian atas
+57. Tebing batu bagian depan (dinding)
+58. Tebing batu bagian sudut, set sambungan
+59. Kerikil / batu kecil di tanah, 2 variasi
+60. Tanah ladang (sudah dicangkul, kering dan basah)
+
+## D. Bangunan (skala 32 px, lebar 1-3 tile)
+
+61. Tenda kain
+62. Api unggun, 4 frame animasi api
+63. Tempat tidur (sederhana)
+64. Sumur
+65. Pagar / tembok kayu (set sambungan: lurus, sudut, ujung)
+66. Tembok batu (set sambungan)
+67. Meja kerja (Workbench)
+68. Meja riset (Research Table)
+69. Tungku batu (Stone Hearth)
+70. Rak pengering (Drying Rack)
+71. Tanur (Kiln)
+72. Altar Arcane
+73. Pos dagang (Trade Post)
+74. Peti penyimpanan (Chest)
+75. Penanda tempat penyimpanan (Stockpile)
+
+## E. Sumber daya di map
+
+76. Kristal mana (node yang bisa ditambang)
+77. Deposit tanah liat
+78. Alang-alang / rumput air (reeds)
+79. Tunggul pohon (sisa setelah ditebang)
+80. Semak beri yang sudah dipetik (tanpa buah)
+81. Urat bijih besi (untuk tambang nanti)
+
+## F. Hewan (menghadap kanan)
+
+82. ~~Sapi~~ (sudah jadi)
+83. Kambing: diam + jalan 4 frame
+84. ~~Rusa~~ (sudah jadi)
+85. Kelinci: diam + lompat 4 frame
+86. Serigala tumbang / kabur (2-3 frame), melengkapi animasi serigala
+87. Ayam: diam + jalan 4 frame
+
+## G. Ikon item baru (32×32)
+
+88. Kulit mentah sapi / kambing (beda dari kulit yang sudah ada kalau perlu)
+89. Botol air kulit (Waterskin) penuh
+90. Daging mentah sapi
+91. Susu
+92. Bijih besi
+93. Batangan besi
+94. Arang
+
+## H. UI dan efek
+
+95. Ikon kebutuhan: haus, lapar, ngantuk, dingin (4 ikon kecil 12×12)
+96. Lencana level villager (angka 1-20, bentuk perisai kecil)
+97. Banner notifikasi "naik kelas" (latar dekoratif tanpa teks)
+98. Ikon kelas: Pyromancer, Cryomancer, Biomancer, Geomancer, Koki, Penjaga (6 ikon)
+99. Efek percikan saat menebang / menambang (3 frame)
+100. Efek cahaya api unggun di malam hari (lingkaran cahaya bertingkat)
+
+## Prioritas kalau mau bertahap
+
+1. **A1-A38** (villager berlapis): paling penting, karena sistem kelas, skin, dan
+   monetisasi bergantung ke sini.
+2. **C49-C60** (tanah dan medan): ini yang bikin map tidak monoton.
+3. **D61-D75** (bangunan): bangunan sekarang masih art lama skala 16 px.
+4. Sisanya mengikuti fitur yang sedang dikerjakan.

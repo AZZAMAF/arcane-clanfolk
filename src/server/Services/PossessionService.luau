@@ -14,6 +14,10 @@ local ItemsConfig = require(ConfigFolder:WaitForChild("ItemsAndIdeasConfig"))
 
 local ColonyService = require(script.Parent.ColonyService)
 local ColonistAIService = require(script.Parent.ColonistAIService)
+local WolfService = require(script.Parent.WolfService)
+local AnimalService = require(script.Parent.AnimalService)
+local ResearchService = require(script.Parent.ResearchService)
+local EquipmentService = require(script.Parent.EquipmentService)
 
 type Colony = ColonyService.Colony
 type ColonistRuntime = ColonyService.ColonistRuntime
@@ -97,6 +101,10 @@ local function onMove(player: Player, x: any, y: any)
 	if not c then
 		return
 	end
+	if c.State == "Downed" then
+		correct(colony, c) -- can't walk while down
+		return
+	end
 	local now = os.clock()
 	local dt = math.min(now - c.LastMoveTime, 0.6)
 	if dt < 0.03 then
@@ -133,14 +141,29 @@ local function onInteract(player: Player, tx: any, ty: any)
 		return
 	end
 	local c = possessedBy(colony, player.UserId)
-	if not c then
+	if not c or c.State == "Downed" then
 		return
 	end
+	-- the equipped weapon sets damage, reach and swing time; bare hands use the defaults
+	local weapon = EquipmentService.get(c, "Weapon")
+	local wdef = if weapon then ItemsConfig.Items[weapon] else nil
+	local damage = if wdef and wdef.Damage then wdef.Damage else POSSESS.WolfDamage
+	local reach = if wdef then wdef.Reach else nil
+	local cooldown = if wdef and wdef.Cooldown then wdef.Cooldown else POSSESS.InteractSeconds
 	local now = os.clock()
-	if now - c.LastInteract < POSSESS.InteractSeconds then
+	if now - c.LastInteract < cooldown then
 		return
 	end
 	c.LastInteract = now
+
+	-- A wolf comes first: swing at it.
+	if WolfService.hitNear(colony, c.X, c.Y, damage, reach, tx, ty) then
+		return
+	end
+	-- then a wild animal: hunting (raw meat drops when it falls)
+	if AnimalService.hitNear(colony, c.X, c.Y, damage, reach, tx, ty) then
+		return
+	end
 
 	local gx, gy = math.floor(tx), math.floor(ty)
 	if not GridMath.inBounds(gx, gy) then
@@ -151,6 +174,15 @@ local function onInteract(player: Player, tx: any, ty: any)
 		return
 	end
 	local index = GridMath.toIndex(gx, gy)
+
+	-- Drink from the water or a well.
+	local building = colony.BuildingAt[index]
+	local isWell = building ~= nil and not ColonyService.isBlueprint(building) and building.Type == "Well"
+	if colony.Terrain[index] == "W" or isWell then
+		c.Data.Needs.Thirst = 100
+		ColonyService.notice(colony, c.Data.Name .. " drinks deeply.")
+		return
+	end
 
 	-- Pick up a ground stack first.
 	local stack = colony.Ground[index]
@@ -185,7 +217,7 @@ local function onInteract(player: Player, tx: any, ty: any)
 			ColonyService.release(colony, current.Key)
 		end
 		local key = "G:" .. index
-		local seconds = node.WorkSeconds / ColonistAIService.workSpeed(c, "Gather")
+		local seconds = node.WorkSeconds / ColonistAIService.workSpeed(c, "Gather", node.Zone)
 		ColonyService.reserve(colony, key, c.Data.Id)
 		c.Job = { Kind = "ManualGather", Phase = "Working", Target = index, Key = key }
 		c.State = "Working"
@@ -205,7 +237,11 @@ function PossessionService.step(colony: Colony, dt: number)
 		if job and job.Kind == "ManualGather" then
 			c.WorkLeft -= dt
 			if c.WorkLeft <= 0 then
+				local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
 				local item, count = ColonyService.harvest(colony, job.Target)
+				if node then
+					ResearchService.record(colony, node.Zone, node.Item)
+				end
 				ColonyService.release(colony, job.Key)
 				if item and count > 0 then
 					local carry = c.Carrying
