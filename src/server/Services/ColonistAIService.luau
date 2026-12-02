@@ -20,6 +20,7 @@ local ColonyService = require(script.Parent.ColonyService)
 local ResearchService = require(script.Parent.ResearchService)
 local CraftingService = require(script.Parent.CraftingService)
 local EquipmentService = require(script.Parent.EquipmentService)
+local FarmingService = require(script.Parent.FarmingService)
 
 -- Seconds of research (at work speed 1) added per stint at a Research Table.
 local RESEARCH_CHUNK = 5
@@ -598,12 +599,51 @@ local function tryCraft(colony: Colony, c: ColonistRuntime): boolean
 	return false
 end
 
+-- Farm priority: reap ripe crops first, then sow empty field tiles while seeds last.
+local function tryFarm(colony: Colony, c: ColonistRuntime): boolean
+	local reap, sow = {}, {}
+	local seeds: { [string]: boolean } = {}
+	for kind, def in GameConfig.Crops do
+		seeds[kind] = (colony.Save.Stockpile[def.Seed] or 0) > 0
+	end
+	for i = 1, NN do
+		local key = "F:" .. i
+		if FarmingService.isRipe(colony, i) then
+			if not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				table.insert(reap, { Index = i, Key = key })
+			end
+		else
+			local kind = FarmingService.fieldCrop(colony, i)
+			if kind and seeds[kind] and colony.Crops[i] == nil and colony.BuildingAt[i] == nil
+				and not ColonyService.isReserved(colony, key) and not isUnreachable(colony, key) then
+				table.insert(sow, { Index = i, Key = key })
+			end
+		end
+	end
+	if tryNearest(colony, c, reap, false, function(candidate)
+		c.Job = { Kind = "Reap", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
+		c.Activity = "Heading to a ripe crop"
+	end) then
+		EquipmentService.autoTool(colony, c, "Farm")
+		return true
+	end
+	if tryNearest(colony, c, sow, false, function(candidate)
+		c.Job = { Kind = "Sow", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
+		c.Activity = "Heading to the field"
+	end) then
+		EquipmentService.autoTool(colony, c, "Farm")
+		return true
+	end
+	return false
+end
+
 local FINDERS: { [string]: (Colony, ColonistRuntime) -> boolean } = {
 	Gather = tryGather,
 	Haul = tryHaul,
 	Build = tryBuild,
 	Craft = tryCraft,
-	-- Farm and Guard get work orders in later milestones.
+	Farm = tryFarm,
+	-- Guard gets work orders in a later milestone.
 }
 
 local function tryWander(colony: Colony, c: ColonistRuntime): boolean
@@ -694,6 +734,20 @@ local function onArrive(colony: Colony, c: ColonistRuntime)
 		c.WorkTotal = node.WorkSeconds
 		c.WorkLeft = node.WorkSeconds
 		c.Activity = node.Verb .. " " .. string.lower(node.DisplayName)
+	elseif job.Kind == "Sow" or job.Kind == "Reap" then
+		local kind = FarmingService.fieldCrop(colony, job.Target)
+		local ok = if job.Kind == "Reap" then FarmingService.isRipe(colony, job.Target)
+			else kind ~= nil and colony.Crops[job.Target] == nil
+		if not ok then
+			ColonistAIService.finishJob(colony, c)
+			return
+		end
+		local crop = colony.Crops[job.Target]
+		local def = GameConfig.Crops[if job.Kind == "Reap" and crop then crop.Kind else kind :: string]
+		c.State = "Working"
+		c.WorkTotal = if job.Kind == "Reap" then def.ReapSeconds else def.SowSeconds
+		c.WorkLeft = c.WorkTotal
+		c.Activity = if job.Kind == "Reap" then "Harvesting" else "Sowing"
 	elseif job.Kind == "Research" then
 		if not ResearchService.needsWork(colony) then
 			ColonistAIService.finishJob(colony, c)
@@ -824,6 +878,15 @@ local function completeWork(colony: Colony, c: ColonistRuntime)
 		gainSkill(c, "Gather", 0.05)
 		if node then
 			ResearchService.record(colony, node.Zone, node.Item)
+		end
+	elseif job.Kind == "Sow" then
+		local kind = FarmingService.fieldCrop(colony, job.Target)
+		if kind and FarmingService.sow(colony, job.Target, kind) then
+			gainSkill(c, "Farm", 0.04)
+		end
+	elseif job.Kind == "Reap" then
+		if FarmingService.reap(colony, job.Target) then
+			gainSkill(c, "Farm", 0.06)
 		end
 	elseif job.Kind == "Research" then
 		ResearchService.addWork(colony, RESEARCH_CHUNK)
@@ -969,11 +1032,14 @@ local function advanceWork(colony: Colony, c: ColonistRuntime, dt: number)
 	local skill = if job.Kind == "Build" then "Build"
 		elseif job.Kind == "Gather" then "Gather"
 		elseif job.Kind == "Research" or job.Kind == "Craft" then "Craft"
+		elseif job.Kind == "Sow" or job.Kind == "Reap" then "Farm"
 		else nil
 	local zone: string? = nil
 	if job.Kind == "Gather" then
 		local node = ItemsConfig.ResourceNodes[colony.Resources[job.Target]]
 		zone = if node then node.Zone else nil
+	elseif job.Kind == "Sow" or job.Kind == "Reap" then
+		zone = "Farm" -- the hoe's WorkBonus
 	end
 	local speed = if skill then ColonistAIService.workSpeed(c, skill, zone) else 1
 	c.WorkLeft -= dt * speed

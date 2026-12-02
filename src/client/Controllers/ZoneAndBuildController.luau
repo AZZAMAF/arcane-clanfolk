@@ -291,6 +291,8 @@ function ZoneAndBuildController.init(parent: Instance)
 		{ Key = "Mine", Hotkey = "4", Icon = "pickaxe", Tip = "Mine rocks", Help = "Drag over rocks and crystals. Villagers break them for stone and mana." },
 		{ Key = "Forage", Hotkey = "5", Icon = "berries", Tip = "Forage", Help = "Drag over bushes and reeds. Villagers pick berries (food) and reeds." },
 		{ Key = "Stockpile", Hotkey = "6", Sprite = "Chest", Tip = "Stockpile", Help = "Drag over open ground. Haulers store everything here, and villagers eat from it." },
+		{ Key = "FieldWheat", Hotkey = "7", Icon = "wheat", Tip = "Wheat field", Help = "Drag over grass or dirt. Villagers with Farm work sow wheat seeds and harvest when ripe." },
+		{ Key = "FieldCarrot", Hotkey = "8", Icon = "carrot", Tip = "Carrot field", Help = "Drag over grass or dirt. Villagers with Farm work sow carrot seeds and harvest when ripe." },
 		{ Key = "Cancel", Hotkey = "X", Glyph = "X", Tip = "Cancel", Help = "Drag to clear zones and remove blueprints that aren't built yet.", Gap = true },
 	}
 	for i, t in tools do
@@ -406,6 +408,10 @@ function ZoneAndBuildController.init(parent: Instance)
 			toggleTool("Forage")
 		elseif key == Enum.KeyCode.Six then
 			toggleTool("Stockpile")
+		elseif key == Enum.KeyCode.Seven then
+			toggleTool("FieldWheat")
+		elseif key == Enum.KeyCode.Eight then
+			toggleTool("FieldCarrot")
 		elseif key == Enum.KeyCode.X then
 			toggleTool("Cancel")
 		elseif key == Enum.KeyCode.Escape then

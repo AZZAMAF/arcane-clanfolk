@@ -131,9 +131,20 @@ GameConfig.ZoneKinds = {
 	Mine = { Code = "M", DisplayName = "Mine", Color = Color3.fromRGB(120, 170, 230), Order = 2 },
 	Forage = { Code = "F", DisplayName = "Forage", Color = Color3.fromRGB(240, 110, 150), Order = 3 },
 	Stockpile = { Code = "S", DisplayName = "Stockpile", Color = Color3.fromRGB(250, 214, 92), Order = 4 },
+	-- fields (REVISIONS #15): villagers with Farm priority sow seeds here and reap ripe crops
+	FieldWheat = { Code = "W", DisplayName = "Wheat field", Color = Color3.fromRGB(226, 196, 90), Order = 5 },
+	FieldCarrot = { Code = "R", DisplayName = "Carrot field", Color = Color3.fromRGB(236, 128, 52), Order = 6 },
 } :: { [string]: ZoneKindDef }
 
-GameConfig.ZoneCodeToKind = { C = "Chop", M = "Mine", F = "Forage", S = "Stockpile" } :: { [string]: string }
+GameConfig.ZoneCodeToKind = { C = "Chop", M = "Mine", F = "Forage", S = "Stockpile", W = "FieldWheat", R = "FieldCarrot" } :: { [string]: string }
+
+-- Crops grown on fields: sowing takes one Seed from the stockpile; the crop grows through
+-- Stages (1..4) every StageSeconds; reaping a ripe crop drops Yield items plus SeedBack seeds.
+GameConfig.Crops = {
+	wheat = { Field = "FieldWheat", Seed = "WheatSeeds", Item = "Wheat", Yield = 3, SeedBack = 1, StageSeconds = 55, SowSeconds = 2.5, ReapSeconds = 3 },
+	carrot = { Field = "FieldCarrot", Seed = "CarrotSeeds", Item = "Carrot", Yield = 3, SeedBack = 1, StageSeconds = 45, SowSeconds = 2.5, ReapSeconds = 3 },
+} :: { [string]: { Field: string, Seed: string, Item: string, Yield: number, SeedBack: number, StageSeconds: number, SowSeconds: number, ReapSeconds: number } }
+GameConfig.CropStages = 4
 
 GameConfig.Empty = "." -- "no resource" / "no zone" marker in the per-tile strings
 

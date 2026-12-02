@@ -732,6 +732,19 @@ syncAnimals = function()
 			img.AnchorPoint = Vector2.new(0.5, 1)
 			img.ResampleMode = Enum.ResamplerMode.Pixelated
 			img.Parent = colonistLayer
+			-- small heart over tamed animals (shown in updateAnimals)
+			local heartSprite = GameArt.prop("tamed_heart", false)
+			if heartSprite then
+				local heart = Instance.new("ImageLabel")
+				heart.Name = "TamedHeart"
+				heart.BackgroundTransparency = 1
+				heart.AnchorPoint = Vector2.new(0.5, 1)
+				heart.Position = UDim2.fromScale(0.5, -0.05)
+				heart.Size = UDim2.fromOffset(0, 0)
+				heart.Visible = false
+				heart.Parent = img
+				UserArt.apply(heart, heartSprite)
+			end
 			s = { Root = img, Kind = a.Kind, FromX = a.X, FromY = a.Y, ToX = a.X, ToY = a.Y, X = a.X, Y = a.Y, T0 = now, Left = false, State = a.State }
 			animalSprites[a.Id] = s
 		end
@@ -740,6 +753,10 @@ syncAnimals = function()
 		sr.ToX, sr.ToY = a.X, a.Y
 		sr.T0 = now
 		sr.State = a.State
+		local heart = sr.Root:FindFirstChild("TamedHeart") :: ImageLabel?
+		if heart then
+			heart.Visible = a.Tamed == true
+		end
 	end
 	for id, s in animalSprites do
 		if not seen[id] then
@@ -775,6 +792,11 @@ local function updateAnimals()
 			if sprite then
 				s.Root.Size = UDim2.fromScale(sprite.W / ART / N, sprite.H / ART / N)
 				UserArt.apply(s.Root, sprite)
+				local heart = s.Root:FindFirstChild("TamedHeart") :: ImageLabel?
+				if heart then
+					-- the heart is 10x9 art pixels, sized relative to the animal sprite
+					heart.Size = UDim2.fromScale(10 / sprite.W, 9 / sprite.H)
+				end
 			end
 		end
 		s.Root.Position = UDim2.fromScale((x + 0.5) / N, (y + 0.95) / N)
@@ -795,6 +817,10 @@ local PROP_MARGIN = 3 -- tiles beyond the screen edge that keep their labels
 
 local function wantedProp(index: number): (string?, boolean, boolean)
 	local x, y = GridMath.fromIndex(index)
+	local crop = State.Crops[index]
+	if crop and crop.Kind then
+		return "crop:" .. crop.Kind .. ":" .. crop.Stage, false, false
+	end
 	local code = State.Resources[index]
 	local plain = code == GameConfig.Empty and State.Terrain[index] == "G" and State.BuildingAt[index] == nil
 		and State.Ground[index] == nil and State.Zones[index] == GameConfig.Empty
@@ -824,7 +850,14 @@ local function placeProp(index: number)
 	if not name then
 		return
 	end
-	local sprite = GameArt.prop(name, mirrored)
+	local tint = false
+	local sprite
+	local cropKind, cropStage = string.match(name, "^crop:(%a+):(%d+)$")
+	if cropKind and cropStage then
+		sprite, tint = GameArt.cropFor(cropKind, tonumber(cropStage) :: number)
+	else
+		sprite = GameArt.prop(name, mirrored)
+	end
 	if not sprite then
 		return
 	end
@@ -839,6 +872,9 @@ local function placeProp(index: number)
 	-- just in front of anyone standing on this tile's row, behind the row below
 	label.ZIndex = 10 + math.floor(y * 4) + 2
 	label.Parent = colonistLayer
+	if tint then
+		label.ImageColor3 = Color3.fromRGB(255, 214, 110) -- ripe wheat placeholder: golden stage 3
+	end
 	if not UserArt.apply(label, sprite) then
 		label:Destroy()
 		return

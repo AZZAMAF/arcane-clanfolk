@@ -72,6 +72,10 @@ export type Wolf = {
 	HomeIndex: number, -- shore tile it came from and runs back to
 }
 
+-- A crop growing on a field tile (FarmingService). Stage 1..GameConfig.CropStages, Grow is
+-- seconds into the current stage.
+export type Crop = { Kind: string, Stage: number, Grow: number }
+
 -- A wild animal (AnimalService). Lives in memory only, like wolves.
 export type Animal = {
 	Id: string,
@@ -96,6 +100,7 @@ type Pending = {
 	Unlocks: { string }, -- building and recipe ids unlocked this tick
 	ResearchDirty: boolean,
 	CraftDirty: boolean,
+	Crops: { number }, -- tile indices whose crop changed this tick
 	Notices: { string },
 }
 
@@ -117,6 +122,7 @@ export type Colony = {
 	Wolves: { Wolf },
 	WolvesDirty: boolean, -- send the wolf list once more after the last one leaves
 	Animals: { Animal },
+	Crops: { [number]: Crop }, -- tile index -> growing crop (FarmingService)
 	AnimalsDirty: boolean, -- send the animal list once more after the last one is gone
 	ClientReady: boolean,
 	RequestTokens: number,
@@ -304,6 +310,7 @@ local function newPending(): Pending
 		Unlocks = {},
 		ResearchDirty = false,
 		CraftDirty = false,
+		Crops = {},
 		Notices = {},
 	}
 end
@@ -410,7 +417,11 @@ end
 
 -- Can this tile carry the given designation?
 function ColonyService.canZone(colony: Colony, index: number, kind: string): boolean
-	if kind == "Stockpile" then
+	if kind == "Stockpile" or GameConfig.ZoneKinds[kind] and string.sub(kind, 1, 5) == "Field" then
+		local t = colony.Terrain[index]
+		if string.sub(kind, 1, 5) == "Field" and t ~= "G" and t ~= "Y" and t ~= "D" then
+			return false -- crops need soil: grass, dry grass or dirt
+		end
 		local terrainDef = GameConfig.Terrain[colony.Terrain[index]]
 		return terrainDef ~= nil
 			and terrainDef.Walkable
@@ -555,6 +566,10 @@ function ColonyService.harvest(colony: Colony, index: number): (string?, number)
 	end
 	ColonyService.release(colony, "G:" .. index)
 	ColonyService.dropGround(colony, index, node.Item, node.Yield)
+	local bonus = node.Bonus
+	if bonus then
+		ColonyService.dropGround(colony, index, bonus.Item, bonus.Count)
+	end
 	return node.Item, node.Yield
 end
 
@@ -696,6 +711,23 @@ function ColonyService.wolfViews(colony: Colony): { Types.WolfView }
 	return list
 end
 
+-- Crop views for the client: all crops (indices nil) or just the listed tiles (Kind nil =
+-- the crop is gone).
+function ColonyService.cropViews(colony: Colony, indices: { number }?): { Types.CropView }
+	local list = {}
+	if indices then
+		for _, i in indices do
+			local c = colony.Crops[i]
+			table.insert(list, { Index = i, Kind = if c then c.Kind else nil, Stage = if c then c.Stage else 0 })
+		end
+	else
+		for i, c in colony.Crops do
+			table.insert(list, { Index = i, Kind = c.Kind, Stage = c.Stage })
+		end
+	end
+	return list
+end
+
 function ColonyService.animalViews(colony: Colony): { Types.AnimalView }
 	local list = {}
 	for _, a in colony.Animals do
@@ -737,6 +769,7 @@ function ColonyService.getSnapshot(colony: Colony): Types.ColonySnapshot
 		Colonists = views,
 		Wolves = ColonyService.wolfViews(colony),
 		Animals = ColonyService.animalViews(colony),
+		Crops = ColonyService.cropViews(colony, nil),
 		Day = save.Day or 1,
 		Clock = save.Clock or 0,
 	}
@@ -795,6 +828,9 @@ function ColonyService.flush(colony: Colony)
 		delta.Wolves = ColonyService.wolfViews(colony)
 		colony.WolvesDirty = false
 	end
+	if #pending.Crops > 0 then
+		delta.Crops = ColonyService.cropViews(colony, pending.Crops)
+	end
 	if #colony.Animals > 0 or colony.AnimalsDirty then
 		delta.Animals = ColonyService.animalViews(colony)
 		colony.AnimalsDirty = false
@@ -812,6 +848,11 @@ function ColonyService.serialize(colony: Colony): Types.ColonySaveData
 		end
 	end
 	save.TamedAnimals = tamed
+	local crops = {}
+	for i, c in colony.Crops do
+		table.insert(crops, { Index = i, Kind = c.Kind, Stage = c.Stage, Grow = c.Grow })
+	end
+	save.Crops = crops
 	save.Zones = table.concat(colony.Zones)
 	save.Buildings = buildingList(colony)
 	save.GroundItems = groundList(colony, true)
@@ -845,6 +886,7 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 		WolvesDirty = false,
 		Animals = {},
 		AnimalsDirty = false,
+		Crops = {},
 		ClientReady = false,
 		RequestTokens = 40,
 		TokenTime = os.clock(),
@@ -868,6 +910,11 @@ local function buildColony(player: Player, save: Types.ColonySaveData): Colony
 	save.Clock = save.Clock or GameConfig.DayNight.StartClock
 	ColonyService.ensureStarterZones(colony)
 	-- saves from before wild crops existed get their wheat and carrots once (REVISIONS #14)
+	for _, c in save.Crops or {} do
+		if GameConfig.Crops[c.Kind] then
+			colony.Crops[c.Index] = { Kind = c.Kind, Stage = c.Stage, Grow = c.Grow }
+		end
+	end
 	if not table.find(colony.Resources, "w") and not table.find(colony.Resources, "k") then
 		MapGen.addWildCrops(colony.Terrain, colony.Resources, save.Map.Seed)
 	end

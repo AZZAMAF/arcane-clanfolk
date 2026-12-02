@@ -15,21 +15,23 @@ mengolah gambar**. Jadi file harus langsung siap pakai:
 - Taruh file di folder `~/Games/arcane-clanfolk/art/incoming/`, lalu bilang ke Claude.
 
 Yang sudah jadi (tidak perlu dibuat lagi): props pohon/semak/batu, serigala (diam, jalan,
-lari, terjang), sapi, domba, rusa, 8 material, 9 bedroll, alat-alat dasar, 14 karakter jadi.
+lari, terjang), sapi, domba, rusa, 8 material, 9 bedroll, alat-alat dasar, 14 karakter jadi,
+8 badan villager (A1-A8), wortel liar, ikon gandum, hati, biji wortel, karung biji gandum,
+4 tahap wortel, gandum tahap 1-3.
 
 ## A. Villager berlapis (wajib satu kanvas 32×48, posisi kaki sama persis)
 
 Semua lapisan di kelompok ini digambar di **kanvas 32×48 yang sama**, kaki di baris bawah
 yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
-1. Badan cowok, kulit terang (tanpa rambut, pakai celana dalam)
-2. Badan cowok, kulit sawo matang
-3. Badan cowok, kulit cokelat
-4. Badan cowok, kulit gelap
-5. Badan cewek, kulit terang
-6. Badan cewek, kulit sawo matang
-7. Badan cewek, kulit cokelat
-8. Badan cewek, kulit gelap
+1. ~~Badan cowok, kulit terang~~ (sudah jadi)
+2. ~~Badan cowok, kulit sawo matang~~ (sudah jadi)
+3. ~~Badan cowok, kulit cokelat~~ (sudah jadi)
+4. ~~Badan cowok, kulit gelap~~ (sudah jadi)
+5. ~~Badan cewek, kulit terang~~ (sudah jadi)
+6. ~~Badan cewek, kulit sawo matang~~ (sudah jadi)
+7. ~~Badan cewek, kulit cokelat~~ (sudah jadi)
+8. ~~Badan cewek, kulit gelap~~ (sudah jadi)
 9. Rambut pendek berantakan (bagian depan dan belakang dipisah jadi 2 file)
 10. Rambut pendek rapi (depan + belakang)
 11. Rambut cepak (depan + belakang)
@@ -154,7 +156,17 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## I. Tambahan
 
-101. Gandum liar di map (32×32, beberapa batang emas; boleh 2 variasi)
-102. Wortel liar di map (32×32, daun hijau dengan pangkal oranye kelihatan)
-103. Ikon gandum (32×32, seikat gandum)
-104. Penanda hewan jinak (ikon hati kecil 8×8 di atas kepala hewan)
+101. **Gandum liar di map: GAMBAR ULANG.** Batang tipisnya cokelat-abu, jadi ikut kebuang sebagai latar. Pakai batang yang lebih kontras (kuning tua dengan outline gelap), ±32×40.
+102. ~~Wortel liar di map~~ (sudah jadi)
+103. ~~Ikon gandum~~ (sudah jadi)
+104. ~~Penanda hewan jinak (hati)~~ (sudah jadi)
+
+## J. Farming
+
+105. ~~Ikon biji wortel~~ (sudah jadi)
+106. ~~Ikon karung biji gandum~~ (sudah jadi)
+107. ~~Wortel tahap 1-4 (biji, tunas, tumbuh, siap panen)~~ (sudah jadi)
+108. ~~Gandum tahap 1-3~~ (sudah jadi; tahap 3 kehilangan pucuk, boleh digambar ulang)
+109. **Gandum tahap 4 (siap panen): GAMBAR ULANG**, masalahnya sama kayak #101 (batang
+   tipis kebuang). ±32×40, batang kuning tua kontras.
+110. Petak ladang dicangkul (tile 32×32 tanah gelap bergaris), kering dan basah
