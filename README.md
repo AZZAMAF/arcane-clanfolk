@@ -1,4 +1,4 @@
-# Adventure Clan
+# Clanquest
 
 Formerly "Arcane Clanfolk". Internal names (repo, `ArcaneClanfolk.rbxl`, the DataStore
 `ArcaneClanfolk_Colonies_v2`) keep the old name on purpose: renaming the DataStore would

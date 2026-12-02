@@ -1,4 +1,4 @@
-# Daftar Aset Adventure Clan (1-100)
+# Daftar Aset Clanquest (1-100)
 
 Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
 menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
