@@ -30,14 +30,35 @@ local function make(name: string, looped: boolean): Sound?
 	return s
 end
 
+-- Volume factor for a sound at tile (x, y): full inside the screen's middle, fading to
+-- nothing at about two screen-widths away. The screen size in tiles follows the zoom, so
+-- zoomed out you hear more of the island.
+local function distanceFactor(x: number, y: number): number
+	local cx, cy, tilePx = PixelMapRenderer.cameraCenter()
+	local cam = workspace.CurrentCamera
+	local halfW = (if cam then cam.ViewportSize.X else 1200) / 2 / tilePx
+	local d = math.sqrt((x + 0.5 - cx) ^ 2 + (y + 0.5 - cy) ^ 2)
+	local near, far = halfW * 0.6, halfW * 2
+	if d <= near then
+		return 1
+	end
+	return math.clamp(1 - (d - near) / (far - near), 0, 1)
+end
+
 -- Plays a one-shot sound; repeats closer than `gap` seconds are skipped so a busy clan
--- doesn't turn into noise.
+-- doesn't turn into noise. With a tile position the volume drops with distance from the
+-- camera; without one (alerts, music cues) it plays at full volume.
 local lastPlayed: { [string]: number } = {}
-function SoundController.play(name: string, gap: number?)
+function SoundController.play(name: string, gap: number?, x: number?, y: number?)
 	local s = sounds[name]
 	if not s then
 		return
 	end
+	local factor = if x and y then distanceFactor(x, y) else 1
+	if factor <= 0.02 then
+		return -- too far away to hear
+	end
+	s.Volume = GameConfig.Sounds[name].Volume * factor
 	local now = os.clock()
 	if now - (lastPlayed[name] or 0) < (gap or 0.15) then
 		return
@@ -57,14 +78,15 @@ function SoundController.init()
 		make(name, name == "MusicDay" or name == "MusicNight" or name == "Ocean")
 	end
 
-	State.ResourceGone:Connect(function(_index: number, oldCode: string)
+	State.ResourceGone:Connect(function(index: number, oldCode: string)
 		local node = ItemsConfig.ResourceNodes[oldCode]
 		if node then
-			SoundController.play(node.Zone, 0.25) -- Chop | Mine | Forage
+			local N = GameConfig.GridSize
+			SoundController.play(node.Zone, 0.25, (index - 1) % N, (index - 1) // N) -- Chop | Mine | Forage
 		end
 	end)
-	State.BuildingDone:Connect(function()
-		SoundController.play("Build")
+	State.BuildingDone:Connect(function(_type: string, x: number, y: number)
+		SoundController.play("Build", nil, x, y)
 	end)
 	State.Notice:Connect(function()
 		SoundController.play("Notice", 0.5)
@@ -85,7 +107,7 @@ function SoundController.init()
 		for _, w in State.Wolves do
 			local now = w.State == "Bite"
 			if now and not biting[w.Id] then
-				SoundController.play("WolfBite", 0.3)
+				SoundController.play("WolfBite", 0.3, w.X, w.Y)
 			end
 			biting[w.Id] = now
 		end

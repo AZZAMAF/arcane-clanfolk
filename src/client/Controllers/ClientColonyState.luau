@@ -48,7 +48,7 @@ State.ColonistsUpdated = Signal.new() -- ()
 State.StockpileChanged = Signal.new() -- ()
 State.UnlocksAdded = Signal.new() -- ({ string }) building/recipe ids that just unlocked
 State.ResourceGone = Signal.new() -- (index, oldCode) a resource node was harvested or removed
-State.BuildingDone = Signal.new() -- (building type) a blueprint finished
+State.BuildingDone = Signal.new() -- (building type, x, y) a blueprint finished
 State.ResearchChanged = Signal.new() -- ()
 State.CraftQueueChanged = Signal.new() -- ()
 State.Notice = Signal.new() -- (string)
@@ -167,7 +167,7 @@ function State.applyDelta(delta: Types.ColonyDelta)
 			local building = change.Building
 			if building and old and old.Metadata and old.Metadata.Blueprint
 				and not (building.Metadata and building.Metadata.Blueprint) then
-				State.BuildingDone:Fire(building.Type)
+				State.BuildingDone:Fire(building.Type, building.GridX, building.GridY)
 			end
 			if building then
 				setBuilding(building)
