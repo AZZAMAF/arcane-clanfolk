@@ -588,6 +588,7 @@ local function tryBuild(colony: Colony, c: ColonistRuntime): boolean
 					return true
 				end
 			elseif startPath(colony, c, candidate.Index, true) then
+				EquipmentService.autoTool(colony, c, "Build")
 				c.Job = { Kind = "Build", Phase = "ToSite", Key = candidate.Key, Target = candidate.Index, BuildingId = building.Id }
 				c.Activity = "Going to build " .. def.DisplayName
 				return true
@@ -628,6 +629,9 @@ local function tryCraft(colony: Colony, c: ColonistRuntime): boolean
 	for _, station in { "Workbench", "StoneHearth" } do
 		if CraftingService.hasWork(colony, station) then
 			local found = tryNearest(colony, c, freeStations(colony, station), true, function(candidate)
+				if station == "StoneHearth" then
+					EquipmentService.autoTool(colony, c, "Cook")
+				end
 				c.Job = { Kind = "Craft", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index, BuildingId = station }
 				c.Activity = if station == "StoneHearth" then "Heading to the hearth to cook" else "Heading to the workbench"
 			end)
@@ -1113,6 +1117,10 @@ local function advanceWork(colony: Colony, c: ColonistRuntime, dt: number)
 		zone = if node then node.Zone else nil
 	elseif job.Kind == "Sow" or job.Kind == "Reap" then
 		zone = "Farm" -- the hoe's WorkBonus
+	elseif job.Kind == "Build" then
+		zone = "Build" -- the hammer's WorkBonus
+	elseif job.Kind == "Craft" and job.BuildingId == "StoneHearth" then
+		zone = "Cook" -- the frying pan's WorkBonus
 	end
 	local speed = if skill then ColonistAIService.workSpeed(c, skill, zone) else 1
 	c.WorkLeft -= dt * speed

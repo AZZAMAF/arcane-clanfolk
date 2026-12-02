@@ -17,6 +17,12 @@ local RecipesConfig = {}
 
 RecipesConfig.Recipes = {
 	WoodenSword = { Station = "Workbench", Cost = { Wood = 4 }, WorkSeconds = 8, Output = 1, Order = 1 },
+	WoodenAxe = { Station = "Workbench", Cost = { Wood = 4 }, WorkSeconds = 8, Output = 1, Order = 0 },
+	WoodenSpatula = { Station = "Workbench", Cost = { Wood = 2 }, WorkSeconds = 5, Output = 1, Order = 8 },
+	Hoe = { Station = "Workbench", Cost = { Wood = 3, Stone = 2 }, WorkSeconds = 10, Output = 1, Order = 9 },
+	Hammer = { Station = "Workbench", Cost = { Wood = 2, Stone = 3 }, WorkSeconds = 10, Output = 1, Order = 10 },
+	FishingRod = { Station = "Workbench", Cost = { Wood = 3, Reeds = 3 }, WorkSeconds = 10, Output = 1, Order = 11 },
+	FryingPan = { Station = "Workbench", Cost = { Stone = 4, Wood = 1 }, WorkSeconds = 12, Output = 1, Order = 12 },
 	Axe = { Station = "Workbench", Cost = { Wood = 3, Stone = 2 }, WorkSeconds = 10, Output = 1, Order = 2 },
 	Pickaxe = { Station = "Workbench", Cost = { Wood = 3, Stone = 3 }, WorkSeconds = 10, Output = 1, Order = 3 },
 	Sickle = { Station = "Workbench", Cost = { Wood = 2, Stone = 2 }, WorkSeconds = 9, Output = 1, Order = 4 },

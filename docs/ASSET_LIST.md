@@ -70,16 +70,16 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## B. Alat di tangan (sekitar 10-24 px, gagang di kiri bawah)
 
-[ ] 39. Kapak kayu (versi awal sebelum riset)
-[ ] 40. Kapak batu
-[ ] 41. Beliung (pickaxe) batu
-[ ] 42. Sabit (bilah abu-abu jelas, jangan mirip background)
-[ ] 43. Cangkul
+[x] 39. Kapak kayu (versi awal sebelum riset)  (sudah jadi, 2026-12-02)
+[x] 40. Kapak batu  (sudah jadi, 2026-12-02)
+[x] 41. Beliung (pickaxe) batu  (sudah jadi, 2026-12-02)
+[x] 42. Sabit (bilah abu-abu jelas, jangan mirip background)  (sudah jadi, 2026-12-02)
+[x] 43. Cangkul  (sudah jadi, 2026-12-02)
 [x] 44. Tombak  (sudah jadi)
 [x] 45. Busur  (sudah jadi)
-[ ] 46. Tongkat Geomancer
-[ ] 47. Pancingan
-[ ] 48. Wajan / spatula koki
+[x] 46. Tongkat Geomancer  (sudah jadi, 2026-12-02)
+[x] 47. Pancingan  (sudah jadi, 2026-12-02)
+[x] 48. Wajan / spatula koki  (sudah jadi, 2026-12-02)
 
 ## C. Tanah dan medan (tile 32×32, bisa disambung tanpa garis)
 
@@ -98,8 +98,8 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## D. Bangunan (skala 32 px, lebar 1-3 tile)
 
-[ ] 61. Tenda kain
-[ ] 62. Api unggun, 4 frame animasi api
+[x] 61. Tenda kain  (sudah jadi, 2026-12-02)
+[!] 62. Api unggun, 4 frame animasi api  (1 frame diam sudah dipakai; masih perlu 4 frame api bergerak)
 [ ] 63. Tempat tidur (sederhana)
 [ ] 64. Sumur
 [ ] 65. Pagar / tembok kayu (set sambungan: lurus, sudut, ujung)
@@ -111,7 +111,7 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [ ] 71. Tanur (Kiln)
 [ ] 72. Altar Arcane
 [ ] 73. Pos dagang (Trade Post)
-[ ] 74. Peti penyimpanan (Chest)
+[x] 74. Peti penyimpanan (Chest)  (sudah jadi, 2026-12-02)
 [ ] 75. Penanda tempat penyimpanan (Stockpile)
 
 ## E. Sumber daya di map

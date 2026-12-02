@@ -1099,7 +1099,11 @@ local function objectAt(view: MapView, x: number, y: number): (Sprite?, boolean)
 	local building = view.BuildingAt[index]
 	if building then
 		local meta = building.Metadata
-		return PixelArt.buildingSprite(building.Type), meta ~= nil and meta.Blueprint == true
+		local blueprint = meta ~= nil and meta.Blueprint == true
+		if not blueprint and GameArt.BuildingProps[building.Type] then
+			return nil, false -- drawn as a 32 px prop by PixelMapRenderer
+		end
+		return PixelArt.buildingSprite(building.Type), blueprint
 	end
 	local code = view.Resources[index]
 	-- trees, rocks and bushes with 32 px art are ImageLabels on top (PixelMapRenderer props)

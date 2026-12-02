@@ -73,9 +73,17 @@ function GameArt.cropFor(kind: string, stage: number): (Sprite?, boolean)
 	return cached("crop:" .. kind .. "_" .. stage, data, false), tint
 end
 
--- Held weapon or tool art (art/tools) for an equipped item id, or nil when it has no drawing
--- yet (axe, pickaxe, sickle and hoe: docs/ASSET_LIST.md B39-43).
+-- Held weapon or tool art (art/tools) for an equipped item id, or nil when it has no drawing.
 local ITEM_TOOL_ART: { [string]: string } = {
+	WoodenAxe = "wooden_axe",
+	Axe = "stone_axe",
+	Pickaxe = "pickaxe",
+	Sickle = "sickle",
+	Hoe = "hoe",
+	Hammer = "hammer",
+	FryingPan = "frying_pan",
+	WoodenSpatula = "spatula",
+	FishingRod = "fishing_rod",
 	WoodenSword = "wooden_sword",
 	StoneSword = "stone_sword",
 	Spear = "spear",
@@ -157,6 +165,14 @@ function GameArt.villagerNameFor(mageClass: string?, outfit: string?, id: string
 	local base = if outfit and OUTFIT_VILLAGER[outfit] then OUTFIT_VILLAGER[outfit] else "villager"
 	return base .. (if isWoman(id) then "_f" else "_m")
 end
+
+-- Finished buildings with 32 px art (art/props), drawn as props instead of the 16 px code
+-- art in PixelArt. Blueprints keep the old ghost drawing.
+GameArt.BuildingProps = {
+	Tent = "tent",
+	Campfire = "campfire",
+	Chest = "chest",
+} :: { [string]: string }
 
 -- Resource nodes drawn as labelled props instead of being painted into the ground.
 -- Codes not listed here (mana crystal, clay, reeds) keep their old ground art for now.

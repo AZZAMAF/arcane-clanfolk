@@ -28,7 +28,7 @@ local ResearchConfig = {}
 -- Available from the first day without research.
 ResearchConfig.StartingUnlocks = {
 	"Tent", "Campfire", "Chest", "Bed", "Well", "WoodWall", "ResearchTable", "Workbench",
-	"WoodenSword", "CookedMeat", "CookedFish", "Bread", -- cooking needs a Stone Hearth (Stoneworking)
+	"WoodenSword", "WoodenAxe", "WoodenSpatula", "CookedMeat", "CookedFish", "Bread", -- cooking needs a Stone Hearth (Stoneworking)
 }
 
 ResearchConfig.Topics = {
@@ -39,7 +39,7 @@ ResearchConfig.Topics = {
 		Cost = { Stone = 10, Wood = 5 },
 		Mission = { Kind = "Mine", Count = 10, Text = "Mine 10 times" },
 		WorkSeconds = 60,
-		Unlocks = { "Axe", "Pickaxe", "Sickle", "StoneHearth" },
+		Unlocks = { "Axe", "Pickaxe", "Sickle", "Hoe", "Hammer", "FryingPan", "StoneHearth" },
 		Order = 1,
 	},
 	Weaponcraft = {
@@ -79,7 +79,7 @@ ResearchConfig.Topics = {
 		Cost = { Berries = 20, Reeds = 10 },
 		Mission = { Kind = "Forage", Count = 20, Text = "Forage 20 times" },
 		WorkSeconds = 60,
-		Unlocks = { "DryingRack" },
+		Unlocks = { "DryingRack", "FishingRod" },
 		Order = 5,
 	},
 	Pottery = {

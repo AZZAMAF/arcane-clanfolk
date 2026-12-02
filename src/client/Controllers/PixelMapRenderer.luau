@@ -870,6 +870,14 @@ local function wantedProp(index: number): (string?, boolean, boolean)
 	if crop and crop.Kind then
 		return "crop:" .. crop.Kind .. ":" .. crop.Stage, false, false
 	end
+	local building = State.BuildingAt[index]
+	if building then
+		local meta = building.Metadata
+		local art = GameArt.BuildingProps[building.Type]
+		if art and not (meta ~= nil and meta.Blueprint == true) then
+			return art, false, false
+		end
+	end
 	local code = State.Resources[index]
 	local plain = code == GameConfig.Empty and State.Terrain[index] == "G" and State.BuildingAt[index] == nil
 		and State.Ground[index] == nil and State.Zones[index] == GameConfig.Empty
