@@ -152,16 +152,16 @@ GameConfig.Empty = "." -- "no resource" / "no zone" marker in the per-tile strin
 -- To fill one: Studio > Toolbox > Marketplace > Audio, search, right-click a sound by the
 -- "Roblox" creator (always public) > Copy Asset ID, paste the number below.
 GameConfig.Sounds = {
-	Chop = { Id = 0, Volume = 0.5 }, -- a tree or thicket is cut down
-	Mine = { Id = 0, Volume = 0.5 }, -- a rock, crystal or clay is broken
-	Forage = { Id = 0, Volume = 0.4 }, -- berries, reeds or a wild crop picked
-	Build = { Id = 0, Volume = 0.5 }, -- a building finished
-	WolfHowl = { Id = 0, Volume = 0.6 }, -- the pack arrives at dusk
-	WolfBite = { Id = 0, Volume = 0.6 },
-	Notice = { Id = 0, Volume = 0.3 }, -- any message toast
-	Unlock = { Id = 0, Volume = 0.6 }, -- research done, something unlocked
-	MusicDay = { Id = 0, Volume = 0.25 }, -- loops during the day
-	MusicNight = { Id = 0, Volume = 0.25 }, -- loops at night
+	Chop = { Id = 1911987235, Volume = 0.5 }, -- Chopping wood Sound effect
+	Mine = { Id = 3417831369, Volume = 0.5 }, -- Hammer hit
+	Forage = { Id = 5108956689, Volume = 0.4 }, -- Leaves Rustling
+	Build = { Id = 9125672726, Volume = 0.5 }, -- Sledge hammer hits
+	WolfHowl = { Id = 89079094196786, Volume = 0.6 }, -- Wolf howl
+	WolfBite = { Id = 136719425708947, Volume = 0.6 }, -- Wolf_Bite
+	Notice = { Id = 98967994281548, Volume = 0.3 }, -- Pop-Up
+	Unlock = { Id = 136993031050456, Volume = 0.6 }, -- SuccessSfx
+	MusicDay = { Id = 9112831284, Volume = 0.25 }, -- Morning Birds 1
+	MusicNight = { Id = 179507208, Volume = 0.25 }, -- Night Ambience
 } :: { [string]: { Id: number, Volume: number } }
 
 -- Play mode (manual control of one colonist)
