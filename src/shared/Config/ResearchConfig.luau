@@ -28,7 +28,7 @@ local ResearchConfig = {}
 -- Available from the first day without research.
 ResearchConfig.StartingUnlocks = {
 	"Tent", "Campfire", "Chest", "Bed", "Well", "WoodWall", "ResearchTable", "Workbench",
-	"WoodenSword",
+	"WoodenSword", "CookedMeat", "CookedFish", "Bread", -- cooking needs a Stone Hearth (Stoneworking)
 }
 
 ResearchConfig.Topics = {

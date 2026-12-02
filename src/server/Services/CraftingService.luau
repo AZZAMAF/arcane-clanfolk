@@ -29,7 +29,19 @@ local function affordable(colony: Colony, recipe: RecipesConfig.RecipeDef): bool
 	return true
 end
 
--- True when some queued recipe for this station could start right now.
+-- First AutoCook recipe for this station whose ingredients are in the stockpile.
+local function autoRecipe(colony: Colony, station: string): string?
+	local best, bestOrder = nil, math.huge
+	for id, recipe in RecipesConfig.Recipes do
+		if recipe.AutoCook and recipe.Station == station and colony.Save.Unlocked[id] and affordable(colony, recipe) and recipe.Order < bestOrder then
+			best, bestOrder = id, recipe.Order
+		end
+	end
+	return best
+end
+
+-- True when some queued recipe for this station could start right now (or, at a hearth,
+-- there is raw food to cook on its own).
 function CraftingService.hasWork(colony: Colony, station: string): boolean
 	for _, entry in colony.Save.CraftQueue do
 		local recipe = RecipesConfig.Recipes[entry.Recipe]
@@ -37,7 +49,7 @@ function CraftingService.hasWork(colony: Colony, station: string): boolean
 			return true
 		end
 	end
-	return false
+	return autoRecipe(colony, station) ~= nil
 end
 
 -- Takes the materials of the first startable entry and returns its recipe id.
@@ -57,7 +69,13 @@ function CraftingService.takeJob(colony: Colony, station: string): string?
 			return entry.Recipe
 		end
 	end
-	return nil
+	local auto = autoRecipe(colony, station)
+	if auto then
+		for item, n in RecipesConfig.Recipes[auto].Cost do
+			ColonyService.withdraw(colony, item, n)
+		end
+	end
+	return auto
 end
 
 function CraftingService.workSeconds(recipeId: string): number

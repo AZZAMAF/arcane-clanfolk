@@ -28,7 +28,7 @@ is pushed to GitHub; `main` is behind and has none of this.
 
 1. ~~Manual job assignment and plain starting villagers (#9)~~ built (Job button on the card).
 2. ~~Classes with level 10 unlock and notice (#10)~~ built (auto class by best skill; a player-picked class could replace it).
-3. Cook job (#11), hides and waterskin. (Guard job built: REVISIONS #17.)
+3. Hides and waterskin; slow hand-drinking. (Guard #17 and cooking #11 built.)
 
 ## Working rules (see Claude memory)
 

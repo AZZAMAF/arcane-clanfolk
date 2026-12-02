@@ -625,11 +625,16 @@ local function tryCraft(colony: Colony, c: ColonistRuntime): boolean
 			return true
 		end
 	end
-	if CraftingService.hasWork(colony, "Workbench") then
-		return tryNearest(colony, c, freeStations(colony, "Workbench"), true, function(candidate)
-			c.Job = { Kind = "Craft", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index }
-			c.Activity = "Heading to the workbench"
-		end)
+	for _, station in { "Workbench", "StoneHearth" } do
+		if CraftingService.hasWork(colony, station) then
+			local found = tryNearest(colony, c, freeStations(colony, station), true, function(candidate)
+				c.Job = { Kind = "Craft", Phase = "ToTarget", Key = candidate.Key, Target = candidate.Index, BuildingId = station }
+				c.Activity = if station == "StoneHearth" then "Heading to the hearth to cook" else "Heading to the workbench"
+			end)
+			if found then
+				return true
+			end
+		end
 	end
 	return false
 end
@@ -826,7 +831,7 @@ local function onArrive(colony: Colony, c: ColonistRuntime)
 		c.WorkLeft = RESEARCH_CHUNK
 		c.Activity = "Researching"
 	elseif job.Kind == "Craft" then
-		local recipe = CraftingService.takeJob(colony, "Workbench")
+		local recipe = CraftingService.takeJob(colony, job.BuildingId or "Workbench") -- BuildingId holds the station type
 		if not recipe then
 			ColonistAIService.finishJob(colony, c)
 			return

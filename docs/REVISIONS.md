@@ -83,3 +83,7 @@ layered characters with female villagers and Cook.
    (job set to Guard) go after the wolf closest to camp within 15 tiles and fight it like an
    ordered attack (CombatService); they do not run to the fire. They pick up the best
    weapon from the stockpile when idle.
+   *#11 cooking built 2026-12-02:* Stone Hearth recipes Cooked Meat (1 raw meat), Cooked
+   Fish (1 fish) and Bread (3 wheat). Craft-priority villagers cook them on their own when
+   the craft queue has nothing for the hearth and the ingredients are in the stockpile; they
+   can also be queued from the Craft panel. Cooking uses the Craft priority (no new column).
