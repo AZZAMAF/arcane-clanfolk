@@ -62,6 +62,8 @@ export type ColonySaveData = {
 	Unlocked: { [string]: boolean }, -- building and recipe ids available (ResearchConfig)
 	Research: ResearchState,
 	CraftQueue: { CraftEntry },
+	TamedAnimals: { TamedAnimalData }?, -- wild animals the clan tamed (AnimalService)
+	Crops: { CropData }?, -- crops growing on fields (FarmingService)
 	Colonists: { ColonistData },
 	Buildings: { TileObjectData },
 	Stockpile: { [string]: number },
@@ -102,7 +104,11 @@ export type ColonistView = {
 export type WolfView = { Id: string, X: number, Y: number, State: string } -- State: Hunt | Bite | Flee | Leave
 
 -- Kind: cow | sheep | deer. State: Idle | Graze | Rest | Walk | Run | Alert
-export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string }
+export type AnimalView = { Id: string, Kind: string, X: number, Y: number, State: string, Tamed: boolean? }
+export type TamedAnimalData = { Kind: string, X: number, Y: number }
+-- a field crop; Kind nil in a delta means the crop on that tile is gone
+export type CropView = { Index: number, Kind: string?, Stage: number }
+export type CropData = { Index: number, Kind: string, Stage: number, Grow: number }
 
 export type TileChange = { Index: number, Code: string }
 
@@ -124,6 +130,7 @@ export type ColonySnapshot = {
 	Colonists: { ColonistView },
 	Wolves: { WolfView },
 	Animals: { AnimalView }?,
+	Crops: { CropView }?,
 	Day: number,
 	Clock: number,
 }
@@ -142,6 +149,7 @@ export type ColonyDelta = {
 	Notices: { string }?,
 	Wolves: { WolfView }?, -- sent every tick while wolves are out, and once empty when they leave
 	Animals: { AnimalView }?, -- sent every tick while any wild animal is alive
+	Crops: { CropView }?, -- crops that changed this tick
 	Day: number?,
 	Clock: number?,
 }

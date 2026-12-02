@@ -59,6 +59,20 @@ local function cached(key: string, data: GameSprites.SpriteData?, mirrored: bool
 	return s
 end
 
+-- Field crop art from art/crops: "<kind>_<stage>". Ripe wheat has no drawing yet
+-- (ASSET_LIST #109), so stage 4 reuses stage 3 and the caller tints it gold.
+function GameArt.cropFor(kind: string, stage: number): (Sprite?, boolean)
+	local name = kind .. "_" .. stage
+	local data = GameSprites.Crops[name]
+	local tint = false
+	while not data and stage > 1 do
+		stage -= 1
+		data = GameSprites.Crops[kind .. "_" .. stage]
+		tint = true
+	end
+	return cached("crop:" .. kind .. "_" .. stage, data, false), tint
+end
+
 function GameArt.prop(name: string, mirrored: boolean?): Sprite?
 	local m = mirrored == true
 	return cached("p:" .. name .. (if m then "|m" else ""), GameSprites.Props[name], m)
@@ -135,6 +149,7 @@ local RESOURCE_PROPS: { [string]: { string } } = {
 	B = { "boulder", "rockpile" },
 	b = { "berrybush" },
 	u = { "flowerbush", "fern" },
+	k = { "wild_carrot" },
 }
 GameArt.ResourceCodes = {} :: { [string]: boolean }
 for code in RESOURCE_PROPS do

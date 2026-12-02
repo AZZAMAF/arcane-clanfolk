@@ -1033,6 +1033,37 @@ function PixelArt.buildingSprite(buildingType: string): Sprite?
 	return if builder then builder() else nil
 end
 
+-- Placeholder wild wheat / wild carrot drawn in code until the owner's art arrives
+-- (docs/ASSET_LIST.md #101-102).
+local function wildCrop(kind: string): Sprite
+	return cached("crop_" .. kind, function()
+		local s = newSprite(16, 16)
+		if kind == "wheat" then
+			for i = 0, 4 do
+				local x = 3 + i * 2 + (i % 2)
+				for y = 6 + (i % 2), 14 do
+					put(s, x, y, if y < 9 then rgb(236, 200, 96) else rgb(176, 150, 70))
+				end
+				put(s, x - 1, 6 + (i % 2), rgb(250, 222, 130))
+			end
+		else
+			for _, leaf in { { 6, 6 }, { 8, 5 }, { 10, 6 }, { 7, 8 }, { 9, 8 } } do
+				put(s, leaf[1], leaf[2], rgb(96, 170, 70))
+				put(s, leaf[1], leaf[2] + 1, rgb(70, 130, 50))
+			end
+			for y = 10, 13 do
+				for x = 7, 9 do
+					if not (y == 13 and x ~= 8) then
+						put(s, x, y, if x == 7 then rgb(250, 160, 70) else rgb(226, 120, 40))
+					end
+				end
+			end
+		end
+		outlineWith(s, OUTLINE)
+		return s
+	end)
+end
+
 local function resourceSprite(code: string, x: number, y: number): Sprite?
 	local variant = 1 + math.floor(hash(x, y, 70) * 3)
 	if code == "T" then
@@ -1051,6 +1082,10 @@ local function resourceSprite(code: string, x: number, y: number): Sprite?
 		return reeds()
 	elseif code == "c" then
 		return clayDeposit()
+	elseif code == "w" then
+		return wildCrop("wheat")
+	elseif code == "k" then
+		return wildCrop("carrot")
 	end
 	return nil
 end

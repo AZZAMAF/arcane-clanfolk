@@ -172,8 +172,31 @@ function MapGen.generate(seed: number): (string, string)
 	ensure("B", 50, { D = true, G = true, Y = true }, 8)
 	ensure("r", 14, { S = true }, 8)
 	ensure("c", 14, { S = true, D = true }, 8)
+	MapGen.addWildCrops(terrain, resources, seed)
 
 	return table.concat(terrain), table.concat(resources)
+end
+
+-- Wild wheat and wild carrots on open grass, wheat more common than carrots (5:3, the
+-- owner's 50% / 30%). Also run once on older saves that predate them (ColonyService).
+-- Only fills empty grass tiles at least 8 tiles from the island centre.
+function MapGen.addWildCrops(terrain: { string }, resources: { string }, seed: number)
+	local rng = Random.new(seed + 9187)
+	local N = GameConfig.GridSize
+	local center = math.floor(N / 2)
+	for _, crop in { { "w", 25 }, { "k", 15 } } do
+		local placed, attempts = 0, 0
+		while placed < crop[2] and attempts < 6000 do
+			attempts += 1
+			local x, y = rng:NextInteger(0, N - 1), rng:NextInteger(0, N - 1)
+			local i = GridMath.toIndex(x, y)
+			local t = terrain[i]
+			if (t == "G" or t == "Y") and resources[i] == GameConfig.Empty and math.abs(x - center) + math.abs(y - center) > 8 then
+				resources[i] = crop[1]
+				placed += 1
+			end
+		end
+	end
 end
 
 return MapGen

@@ -156,6 +156,10 @@ local function onInteract(player: Player, tx: any, ty: any)
 	end
 	c.LastInteract = now
 
+	-- Carrying an animal's lure food next to it: feed and tame it instead of swinging.
+	if AnimalService.tryFeed(colony, c) then
+		return
+	end
 	-- A wolf comes first: swing at it.
 	if WolfService.hitNear(colony, c.X, c.Y, damage, reach, tx, ty) then
 		return

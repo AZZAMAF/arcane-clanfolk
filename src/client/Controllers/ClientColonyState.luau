@@ -38,6 +38,7 @@ State.ColonistOrder = {} :: { string }
 State.SelectedColonist = nil :: string?
 State.Wolves = {} :: { Types.WolfView }
 State.Animals = {} :: { Types.AnimalView }
+State.Crops = {} :: { [number]: Types.CropView } -- tile index -> field crop
 State.Day = 1
 State.Clock = 0 -- time of day from the server, 0 (dawn) to 1
 State.ClockAt = 0 -- os.clock() when Clock arrived, for smooth interpolation
@@ -120,6 +121,10 @@ function State.applySnapshot(snapshot: Types.ColonySnapshot)
 	applyColonists(snapshot.Colonists)
 	State.Wolves = snapshot.Wolves or {}
 	State.Animals = snapshot.Animals or {}
+	State.Crops = {}
+	for _, c in snapshot.Crops or {} do
+		State.Crops[c.Index] = c
+	end
 	State.Loaded = true
 end
 
@@ -208,6 +213,14 @@ function State.applyDelta(delta: Types.ColonyDelta)
 	end
 	if delta.Animals then
 		State.Animals = delta.Animals
+	end
+	if delta.Crops then
+		local changed = {}
+		for _, c in delta.Crops do
+			State.Crops[c.Index] = if c.Kind then c else nil
+			table.insert(changed, c.Index)
+		end
+		State.TilesChanged:Fire(changed) -- the renderer re-checks props on these tiles
 	end
 	if delta.Colonists then
 		applyColonists(delta.Colonists)

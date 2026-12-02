@@ -1,4 +1,4 @@
-# Product Requirements Document (PRD): ARCANE CLANFOLK
+# Product Requirements Document (PRD): CLANQUEST
 
 **Genre:** 2D Pixel-Art Colony Survival Sim, Magic Automation & Clan Diplomacy
 **Platform:** Roblox (Luau / Rojo Compatible)
@@ -9,7 +9,7 @@
 
 ## 1. Core Concept & Gameplay Loop
 
-**ARCANE CLANFOLK** is a top-down pixel-art colony survival and management game on Roblox. Players lead a small clan on a tile-based island, assigning job priorities so autonomous AI clan members gather resources, farm, craft, and survive changing seasons. Players can also take direct control of any clan member ("Play" mode) to walk around, gather, and explore by hand. On top of the colony-sim base, players can awaken **Elemental Mages** who use magic both to automate colony labor and defend against seasonal monster raids or rival player clans.
+**CLANQUEST** (working title until 2026-12-02: Arcane Clanfolk) is a top-down pixel-art colony survival and management game on Roblox. Players lead a small clan on a tile-based island, assigning job priorities so autonomous AI clan members gather resources, farm, craft, and survive changing seasons. Players can also take direct control of any clan member ("Play" mode) to walk around, gather, and explore by hand. On top of the colony-sim base, players can awaken **Elemental Mages** who use magic both to automate colony labor and defend against seasonal monster raids or rival player clans.
 
 ### Core Gameplay Loop
 

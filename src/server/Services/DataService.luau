@@ -16,6 +16,7 @@ type ColonySaveData = Types.ColonySaveData
 type Wrapped = { Data: ColonySaveData?, LockJobId: string?, LockTime: number? }
 
 -- v2: 100x100 home island with a starting camp (v1 saves were 64x64 and are not migrated)
+-- Keeps the old game name on purpose: a new store name would start every player from zero.
 local STORE_NAME = "ArcaneClanfolk_Colonies_v2"
 local LOCK_TIMEOUT = 300 -- seconds before a lock from a crashed server is considered stale
 local LOAD_ATTEMPTS = 6
@@ -112,6 +113,8 @@ local function reconcile(data: ColonySaveData, makeDefault: () -> ColonySaveData
 	end
 	raw.Research.Completed = raw.Research.Completed or {}
 	raw.CraftQueue = raw.CraftQueue or {}
+	raw.TamedAnimals = raw.TamedAnimals or {}
+	raw.Crops = raw.Crops or {}
 	raw.Buildings = raw.Buildings or {}
 	raw.Stockpile = raw.Stockpile or {}
 	raw.GroundItems = raw.GroundItems or {}
