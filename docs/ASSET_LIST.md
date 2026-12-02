@@ -1,18 +1,21 @@
 # Daftar Aset Arcane Clanfolk (1-100)
 
-Skala game: **tile 32 px**, villager tingginya **±45 px**. Aturan umum untuk semua aset:
+Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
+menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
+mengolah gambar**. Jadi file harus langsung siap pakai:
 
-- PNG dengan background **transparan asli** (bukan kotak-kotak abu-abu yang tergambar).
-  Kalau Gemini tidak bisa transparan, pakai **satu warna polos yang mencolok** (misalnya
-  magenta #FF00FF) supaya gampang dibuang.
-- Satu aset per gambar, atau satu baris frame animasi per gambar.
+- **PNG transparan asli.** Bukan kotak-kotak abu-abu yang tergambar, bukan warna latar.
+- **Ukuran persis ukuran game, 1 pixel = 1 pixel art.** Jangan diperbesar (bukan 4× atau
+  dari gambar Gemini resolusi tinggi). Ukuran per aset ada di daftar di bawah.
+- **Animasi = satu strip horizontal.** Semua frame sama lebar dan tinggi, berjejer dari kiri
+  ke kanan tanpa jarak. Sebutkan jeda antar frame (ms), atau pakai default 120 ms.
+- **Satu aset per file.** Nama file huruf kecil pakai garis bawah, misalnya `cow_walk.png`.
 - Cahaya dari **kiri atas**. Tampak **atas-depan** (seperti mockup map kamu).
 - Hewan dan serigala menghadap **kanan** (game membalik sendiri untuk arah kiri).
-- Ukuran di bawah ini ukuran di game. Boleh digambar lebih besar asal grid pixelnya rapi
-  dan **semua aset satu kelompok digambar dengan ukuran pixel yang sama**.
+- Taruh file di folder `~/Games/arcane-clanfolk/art/incoming/`, lalu bilang ke Claude.
 
 Yang sudah jadi (tidak perlu dibuat lagi): props pohon/semak/batu, serigala (diam, jalan,
-lari, terjang), 8 material, 9 bedroll, alat-alat dasar, 14 karakter jadi.
+lari, terjang), sapi, domba, rusa, 8 material, 9 bedroll, alat-alat dasar, 14 karakter jadi.
 
 ## A. Villager berlapis (wajib satu kanvas 32×48, posisi kaki sama persis)
 
@@ -115,9 +118,9 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## F. Hewan (menghadap kanan)
 
-82. Sapi: diam + jalan 4 frame
+82. ~~Sapi~~ (sudah jadi)
 83. Kambing: diam + jalan 4 frame
-84. Rusa: diam + lari 4 frame
+84. ~~Rusa~~ (sudah jadi)
 85. Kelinci: diam + lompat 4 frame
 86. Serigala tumbang / kabur (2-3 frame), melengkapi animasi serigala
 87. Ayam: diam + jalan 4 frame
