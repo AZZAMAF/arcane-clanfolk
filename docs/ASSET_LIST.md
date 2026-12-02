@@ -1,7 +1,7 @@
 # Daftar Aset Clanquest
 
 Status per baris: **[x]** sudah jadi, **[!]** perlu digambar ulang, **[ ]** belum dibuat.
-Ringkas: 19 sudah, 2 gambar ulang, sisanya belum. (Diperbarui 2026-12-02.)
+Ringkas: 19 sudah + 9 kelompok lama di bagian K, 2 gambar ulang, 89 belum. (Diperbarui 2026-12-02.)
 
 Skala game: **tile 32 px**, villager tingginya **±45 px**. Kamu yang menggambar dan
 menganimasikan semuanya; Claude cuma memasukkan file ke game dan menulis kodenya, **tanpa
@@ -124,7 +124,7 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 ## F. Hewan (menghadap kanan)
 
 [x] 82. Sapi  (sudah jadi)
-[ ] 83. Kambing: diam + jalan 4 frame
+[ ] 83. Kambing: diam + jalan 4 frame (hewan beda dari domba; domba sudah jadi, lihat #115)
 [x] 84. Rusa  (sudah jadi)
 [ ] 85. Kelinci: diam + lompat 4 frame
 [ ] 86. Serigala tumbang / kabur (2-3 frame), melengkapi animasi serigala
@@ -151,7 +151,7 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 
 ## Prioritas kalau mau bertahap
 
-1. **A1-A38** (villager berlapis): paling penting, karena sistem kelas, skin, dan
+1. **A9-A38** (villager berlapis; A1-A8 badan sudah jadi): paling penting, karena sistem kelas, skin, dan
    monetisasi bergantung ke sini.
 2. **C49-C60** (tanah dan medan): ini yang bikin map tidak monoton.
 3. **D61-D75** (bangunan): bangunan sekarang masih art lama skala 16 px.
@@ -170,6 +170,19 @@ yang sama, kepala di posisi yang sama, supaya bisa ditumpuk tanpa digeser.
 [x] 106. Ikon karung biji gandum  (sudah jadi)
 [x] 107. Wortel tahap 1-4 (biji, tunas, tumbuh, siap panen)  (sudah jadi)
 [x] 108. Gandum tahap 1-3  (sudah jadi)
-[!] 109. Gandum tahap 4 (siap panen), masalahnya sama kayak #101 (batang  **(gambar ulang)**
-   tipis kebuang). ±32×40, batang kuning tua kontras.
+[!] 109. Gandum tahap 4 (siap panen). Masalahnya sama kayak #101: batang tipis kebuang.
+   ±32×40, batang kuning tua kontras.  **(gambar ulang)**
 [ ] 110. Petak ladang dicangkul (tile 32×32 tanah gelap bergaris), kering dan basah
+
+## K. Sudah jadi sebelumnya (dicatat supaya bisa dilacak)
+
+[x] 111. Props: pinus, pinus muda, oak, batu besar, tumpukan batu, semak beri, pakis, rumput kering, semak bunga (9)
+[x] 112. Serigala: diam, jalan, lari, terjang
+[x] 113. Sapi: diam, makan rumput, jalan, lari, rebahan
+[x] 114. Rusa: diam, makan rumput, waspada, jalan, lari, kaget
+[x] 115. Domba: diam, makan rumput, jalan, lari, diam sesudah dicukur
+[x] 116. Material: rumput kering, tali, kulit mentah, serat, isian, papan, kain, tali kulit (8)
+[x] 117. Bedroll: 5 terhampar + 4 tergulung/terlipat (9)
+[x] 118. Alat: pedang kayu, pedang batu, busur, tombak, tongkat api, tongkat es, tongkat daun, tongkat sulur, penyiram (9)
+[x] 119. Karakter jadi: villager, penebang, penambang, petani, koki (cowok + cewek), 4 kelas mage (14)
+
